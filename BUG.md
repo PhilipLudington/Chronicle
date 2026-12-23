@@ -382,6 +382,8 @@ user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhe
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 37b3ae25 (gaps 3, Philip 1)
+
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** git log parsing — `src/git.zig` `parseCommits`, `parseCommitRecord`
@@ -390,6 +392,15 @@ user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhe
 separators between its fields, so a commit with no message loses its subject field, and
 `parseCommitRecord` returns `ParseError`. The whole command then stops, whatever the other commits hold.
 `showCommit` uses the same parser.
+
+**What `preview` and `generate` show for it:** the commit is listed under "Other" with the words
+`(no message)` and its hash, in every format and in `generate --full` (Philip, 2026-12-23)
+
+**Its hash:** shown where that output shows hashes: not in `preview`, and not when `show_hashes` is off
+(code: `src/main.zig` `writePreviewSection`, `src/format/markdown.zig` `appendCommit`)
+
+**Exclude patterns:** match the commit's own text, never the words Chronicle adds
+(rule: README.md § Configuration, "match in the description and the body")
 
 **How records are told apart:** by count. Every record is the same six fields, each ended by one NUL, so
 an empty field anywhere (author name, subject, body) is just an empty field. Git prints no NUL inside a
