@@ -444,7 +444,9 @@ so a tagged file is never read as one. `Commit.displayDescription` in `src/chang
 
 **Status:** Open
 
-**Deferred:** after the next release — a commit is listed that should be left out; nothing is lost
+**Reviewed:** 2026-12-23 83c6a79a (gaps 4, Philip 0)
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** commit filter — `src/filter.zig` `matchesExclusionPattern`, `src/parser.zig`
 `parseConventionalCommit`
@@ -453,6 +455,20 @@ so a tagged file is never read as one. `Commit.displayDescription` in `src/chang
 subject has a type, as in `fixup! feat: add export`, the parser takes `fixup! feat` as the type, and the
 filter searches only the text after the colon. The commit is listed under "Other". `squash! …` and
 `wip: …` do the same.
+
+**Which subjects are left out:** those whose type is one of the four plain words and nothing else, with or
+without a scope or `!` (`wip: …`, `WIP(ui): …`), and those that start with `fixup! ` or `squash! `, however
+many of these are stacked. `typo: …` is one of them, because the four words are one list
+(rule: `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md` § What we decided)
+
+**Which stay listed, as today:** a plain word in the scope, inside a longer type or sentence before the
+colon, or as part of a type: `feat(wip): …`, `Squash migrations: …`, `Fix typo in README: …`, `swipe: …`
+(rule: DESIGN.md § Filtering, the plain words are searched "after the type and scope")
+
+**`amend! …`:** stays listed, as today, with a type or without one; `amend` is not among the four words
+(rule: DESIGN.md § Filtering)
+
+**`lint`:** prints what it prints today for these subjects (code: `src/main.zig` `runLint`)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `fixup! feat: add export`, `squash! fix: mend import` and
@@ -473,7 +489,7 @@ filter searches only the text after the colon. The commit is listed under "Other
 
 **Status:** Open
 
-**Deferred:** after the next release — one number in the JSON is wrong; the list of commits is right
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** changelog stats — `src/main.zig` `runGenerate`, `src/changelog.zig` `ChangelogEntry`
 
