@@ -60,8 +60,18 @@ pub fn build(b: *std.Build) void {
         .root_module = exe.root_module,
     });
 
+    // Git can set these for a hook, and `git -C` obeys them: the tests would write to the real repository.
+    const test_run = b.addRunArtifact(exe_tests);
+    for ([_][]const u8{
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+    }) |name| test_run.removeEnvironmentVariable(name);
+
     const test_step = b.step("test", "Run all tests");
-    test_step.dependOn(&b.addRunArtifact(exe_tests).step);
+    test_step.dependOn(&test_run.step);
 
     // Runs the built program: the unit tests never go through its real main().
     const version_run = b.addRunArtifact(exe);
