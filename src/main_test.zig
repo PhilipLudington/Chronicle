@@ -126,6 +126,115 @@ test "Git reports a missing ref and a folder that is no repository" {
     try testing.expectError(error.NotARepository, outside.runCommand(&.{"log"}));
 }
 
+/// A tag name that git reads as an option, and then writes its output to the file `pwned`.
+const option_tag = "--output=pwned";
+
+/// A repository with `feat: first` tagged v1.0.0, then `fix: second` tagged `option_tag`.
+/// The second commit adds CHANGELOG.md.
+fn initOptionTagRepo() !TempRepo {
+    var temp = try TempRepo.init();
+    errdefer temp.deinit();
+    try temp.commit("feat: first");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+
+    const file_path = try std.fmt.allocPrint(testing.allocator, "{s}/CHANGELOG.md", .{temp.path()});
+    defer testing.allocator.free(file_path);
+    try main.writeChangelog(testing.allocator, file_path, "second\n");
+    try temp.run(&.{ "add", "CHANGELOG.md" });
+    try temp.commit("fix: second");
+    try temp.run(&.{ "update-ref", "refs/tags/" ++ option_tag, "HEAD" });
+    return temp;
+}
+
+/// Fails when git wrote any file into the repository's folder.
+fn expectNoNewFiles(temp: *const TempRepo) !void {
+    const new_files = try temp.read(&.{ "ls-files", "--others" });
+    defer testing.allocator.free(new_files);
+    try testing.expectEqualStrings("", new_files);
+}
+
+test "getCommits reads a ref named like an option as a ref, at either end of the range" {
+    var temp = try initOptionTagRepo();
+    defer temp.deinit();
+    try temp.commit("feat: third");
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    const cases = [_]struct { from: ?[]const u8, to: []const u8, newest: []const u8, count: usize }{
+        .{ .from = null, .to = option_tag, .newest = "fix: second", .count = 2 },
+        .{ .from = "v1.0.0", .to = option_tag, .newest = "fix: second", .count = 1 },
+        .{ .from = option_tag, .to = "HEAD", .newest = "feat: third", .count = 1 },
+    };
+    for (cases) |case| {
+        const commits = try repo.getCommits(case.from, case.to);
+        defer {
+            for (commits) |*commit| commit.deinit(testing.allocator);
+            testing.allocator.free(commits);
+        }
+        try expectNoNewFiles(&temp);
+        try testing.expectEqual(case.count, commits.len);
+        try testing.expectEqualStrings(case.newest, commits[0].subject);
+    }
+}
+
+test "showCommit reads a ref named like an option as a ref" {
+    var temp = try initOptionTagRepo();
+    defer temp.deinit();
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    var commit = try repo.showCommit(option_tag);
+    defer commit.deinit(testing.allocator);
+    try testing.expectEqualStrings("fix: second", commit.subject);
+    try expectNoNewFiles(&temp);
+}
+
+test "showCommit returns RefNotFound when git prints no commit" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    // A tag can point at a file. Git prints that file, and this one is empty.
+    const blob = try temp.read(&.{ "hash-object", "-w", "-t", "blob", "/dev/null" });
+    defer testing.allocator.free(blob);
+    try temp.run(&.{ "update-ref", "refs/tags/empty-file", std.mem.trim(u8, blob, "\n") });
+
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+    try testing.expectError(error.RefNotFound, repo.showCommit("empty-file"));
+}
+
+test "getCommitDiff reads a ref named like an option as a ref" {
+    var temp = try initOptionTagRepo();
+    defer temp.deinit();
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    const diff = try repo.getCommitDiff(option_tag);
+    defer testing.allocator.free(diff);
+    try expectNoNewFiles(&temp);
+    try testing.expect(std.mem.indexOf(u8, diff, "CHANGELOG.md") != null);
+}
+
+test "getPreviousTag finds the tag before one named like an option" {
+    var temp = try initOptionTagRepo();
+    defer temp.deinit();
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    const previous = try repo.getPreviousTag(option_tag) orelse return error.TestExpectedPreviousTag;
+    defer testing.allocator.free(previous);
+    try testing.expectEqualStrings("v1.0.0", previous);
+}
+
+test "refExists reads a ref named like an option as a ref" {
+    var temp = try initOptionTagRepo();
+    defer temp.deinit();
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    try testing.expect(try repo.refExists(option_tag));
+    try testing.expect(!try repo.refExists("--output=no-such-tag"));
+}
+
 test "writeChangelog creates the file, then puts a newer entry above the older one" {
     var temp = try TempRepo.init();
     defer temp.deinit();
