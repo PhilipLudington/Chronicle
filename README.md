@@ -18,7 +18,7 @@ A changelog generator for projects using [Conventional Commits](https://www.conv
 
 ### Build from source
 
-Requires [Zig 0.15+](https://ziglang.org/download/):
+Requires [Zig 0.15+](https://ziglang.org/download/) and git 2.30 or newer:
 
 ```bash
 git clone https://github.com/PhilipLudington/Chronicle.git

@@ -110,10 +110,9 @@ lists start from `.empty`, which both versions accept. `zig build test` now also
 
 **Status:** Open
 
-**Deferred:** after the next release — the ReleaseFast build `README.md` installs printed the right
-dates when checked
-
 **System:** full changelog — `src/main.zig` `runFullGenerate`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** `runFullGenerate` takes each version's date (`tag_date`, `src/main.zig:517`) as a
 slice of the tag commit's text, and frees that commit before the date is used. A Debug build
@@ -142,10 +141,9 @@ output.
 
 **Status:** Open
 
-**Deferred:** after the next release — nothing is written or lost; the command only fails to say that it
-did nothing
-
 **System:** git errors — `src/git.zig` `getTags`, `src/main.zig` `runCommand`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** `getTags` (`src/git.zig:128`) turns every `CommandFailed` into an empty list of tags,
 including when git is not installed. `runCommand` (`src/main.zig:98`, `104`) then ignores the
@@ -167,19 +165,28 @@ CI job reads that as success.
 
 ---
 
-## [ ] Bug CH-K27K: A tag named like a git option makes `generate` overwrite a file outside the repository
+## [x] Bug CH-K27K: A tag named like a git option makes `generate` overwrite a file outside the repository
 
-**Status:** Open
+**Status:** Fixed
 
-**Deferred:** after the next release — it needs a repository made to attack whoever runs Chronicle in it
+**Reviewed:** 2026-12-23 72075ec9 (gaps 2, Philip 0)
 
 **System:** git arguments — `src/git.zig` `getCommits`, `showCommit`, `getCommitDiff`, `getPreviousTag`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** A tag name is passed to `git log` and `git show` (`src/git.zig:204`, `218`) in a place
 where git still reads options. A tag named `--output=<path>` makes git write its log over that file, and
 the repository's author chose the commit messages in it. `git clone` copies such a tag. `showCommit`
 then panics, because git printed no commit. Putting `--end-of-options` before the revision, or refusing
 a ref that starts with `-`, closes the hole.
+
+**Hostile tag's entry:** the tag stays a version like any other and gets its heading, so the fix is
+`--end-of-options`, not a refusal (rule: DESIGN.md line 62, `--full` covers "all tags")
+
+**Empty git output:** `showCommit` returns `RefNotFound` when git prints no commit, whatever the tag
+(a tag on an empty file reaches the same panic), and the heading's date is `YYYY-MM-DD`
+(code: `src/git.zig:234`, `src/main.zig:518`)
 
 **Steps to reproduce:**
 1. In a scratch repository with one commit, run `git update-ref 'refs/tags/--output=/tmp/pwned' HEAD`.
@@ -194,15 +201,22 @@ a ref that starts with `-`, closes the hole.
 **Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
 the steps above with a scratch path.
 
+**Fix:** every call in `src/git.zig` that takes a ref goes through `runOnRevision`, which puts
+`--end-of-options` before it. `showCommit` checks for an empty result before it reads one. The
+raw git fallback in `skill/SKILL.md` passes the option too. `README.md` now names git 2.30, the first
+release whose `git rev-parse` accepts it.
+
+**Test:** `src/main_test.zig`
+
 ---
 
 ## [ ] Bug CH-FEH5: `generate` writes through a symlinked `CHANGELOG.md` to a file outside the repository
 
 **Status:** Open
 
-**Deferred:** after the next release — it needs a repository made to attack whoever runs Chronicle in it
-
 **System:** changelog writing — `src/main.zig` `writeChangelog`, `runFullGenerate`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** The default output file is opened through symlinks (`src/main.zig:555`, `586`). A
 repository that commits `CHANGELOG.md` as a link to a file elsewhere gets commit text written into that
