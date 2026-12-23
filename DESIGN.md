@@ -108,6 +108,10 @@ The CLI recognizes standard prefixes:
 
 Scopes are supported: `feat(ui): add toggle` → categorized under "Added" with scope preserved.
 
+A commit with no message is listed under "Other" as `(no message)`. Chronicle adds those words when it
+prints, so no exclude pattern matches them.
+Why: `docs/decisions/2026-12-23-list-commits-with-no-message.md`.
+
 ### Filtering
 
 **Excluded by default:**

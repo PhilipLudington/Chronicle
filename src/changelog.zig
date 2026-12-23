@@ -79,6 +79,13 @@ pub const Commit = struct {
     /// The whole subject holds a skip marker. `description` lacks the type and scope, where one can stand.
     has_subject_skip_marker: bool = false,
 
+    /// The words to print for this commit. Every output takes them from here.
+    /// `description` stays empty for a commit with no message, so no filter can match words that are not
+    /// the commit's own. Valid as long as the commit is.
+    pub fn displayDescription(self: Commit) []const u8 {
+        return if (self.description.len == 0) "(no message)" else self.description;
+    }
+
     /// Creates a commit struct, duplicating all strings using the provided allocator.
     /// Caller owns the returned struct and must call deinit to free memory.
     pub fn clone(self: Commit, allocator: Allocator) !Commit {

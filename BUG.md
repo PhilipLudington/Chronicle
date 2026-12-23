@@ -378,9 +378,9 @@ user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhe
 
 ---
 
-## [ ] Bug CH-5ABH: One commit with an empty message makes every command that reads it fail
+## [x] Bug CH-5ABH: One commit with an empty message makes every command that reads it fail
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 37b3ae25 (gaps 3, Philip 1)
 
@@ -429,6 +429,14 @@ invalid format", `src/main.zig` `runLint`)
 
 **Found by:** /qa-review on fix/bug-ch-3bkz-full-dates, 2026-12-23 — code-reviewer; verified by running
 the steps above.
+
+**Fix:** `parseCommits` in `src/git.zig` finds the end of a record by counting its six fields, and
+`getCommits` and `showCommit` ask git for the same format. `showCommit` asks for the commit a tag names,
+so a tagged file is never read as one. `Commit.displayDescription` in `src/changelog.zig` holds the words
+`(no message)`, and `preview` and every format print from it. `DESIGN.md`, `README.md` and
+`skill/SKILL.md` say how such a commit is listed.
+
+**Test:** `src/main_test.zig`
 
 ---
 

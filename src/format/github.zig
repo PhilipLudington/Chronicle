@@ -140,7 +140,7 @@ pub const GitHubFormatter = struct {
         }
 
         // Description with linked issues
-        try self.appendDescriptionWithLinks(output, commit.description);
+        try self.appendDescriptionWithLinks(output, commit.displayDescription());
 
         // Commit hash link
         if (self.config.show_hashes) {
