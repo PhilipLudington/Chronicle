@@ -27,6 +27,8 @@ Build options:
 ```
 src/
 ├── main.zig           # Entry point, CLI argument parsing
+├── main_test.zig      # Compiles the whole program and runs it against real files
+├── compat.zig         # The OS calls that differ between Zig 0.15 and 0.16
 ├── git.zig            # Git operations (shells out to git binary)
 ├── parser.zig         # Conventional commit parser
 ├── filter.zig         # Commit filtering logic

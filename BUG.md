@@ -61,9 +61,9 @@ by running the steps above.
 
 ---
 
-## [ ] Bug CH-V35U: Chronicle does not build with Zig 0.16, though the README asks for 0.15 or newer
+## [x] Bug CH-V35U: Chronicle does not build with Zig 0.16, though the README asks for 0.15 or newer
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 78fe7f3e (gaps 2, Philip 0)
 
@@ -91,3 +91,9 @@ because it does not compile that code, so the tests do not show the failure.
 
 **Found by:** /ship-pr gates on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop;
 verified by building `main` at 060fb2e.
+
+**Fix:** `src/compat.zig` holds every file, child-process and clock call whose API differs between Zig
+0.15 and 0.16, and the other files call it. `src/main.zig` picks the `main` each version expects, and
+lists start from `.empty`, which both versions accept. `zig build test` now also runs the built program.
+
+**Test:** `src/main_test.zig`

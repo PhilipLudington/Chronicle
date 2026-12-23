@@ -25,7 +25,7 @@ pub const JsonFormatter = struct {
     /// Formats a changelog entry to JSON.
     /// Caller owns the returned string.
     pub fn format(self: *const Self, entry: *const ChangelogEntry) ![]u8 {
-        var output = std.ArrayListUnmanaged(u8){};
+        var output = std.ArrayListUnmanaged(u8).empty;
         errdefer output.deinit(self.allocator);
 
         try output.appendSlice(self.allocator, "{\n");

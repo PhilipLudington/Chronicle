@@ -48,7 +48,7 @@ pub const GitHubFormatter = struct {
     /// Formats a changelog entry to GitHub releases markdown.
     /// Caller owns the returned string.
     pub fn format(self: *const Self, entry: *const ChangelogEntry) ![]u8 {
-        var output = std.ArrayListUnmanaged(u8){};
+        var output = std.ArrayListUnmanaged(u8).empty;
         errdefer output.deinit(self.allocator);
 
         // Group commits by type for GitHub-style sections

@@ -2,6 +2,7 @@ const std = @import("std");
 const build_config = @import("config");
 
 const changelog = @import("changelog.zig");
+const compat = @import("compat.zig");
 const git = @import("git.zig");
 const parser = @import("parser.zig");
 const filter = @import("filter.zig");
@@ -53,15 +54,35 @@ const Args = struct {
     };
 };
 
-pub fn main() void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
-    const allocator = gpa.allocator();
+/// Zig 0.16 passes the arguments and the `std.Io` to main; Zig 0.15 passes nothing.
+pub const main = if (compat.has_io) mainWithIo else mainWithoutIo;
 
-    const args = parseArgs(allocator) catch |err| {
-        printError(err, "Failed to parse arguments");
+fn mainWithIo(init: std.process.Init) void {
+    compat.setProcessIo(init.io);
+    run(init.minimal.args);
+}
+
+fn mainWithoutIo() void {
+    run({});
+}
+
+/// `process_args` is `std.process.Args` on Zig 0.16 and later, and void on Zig 0.15.
+fn run(process_args: anytype) void {
+    var debug_allocator = std.heap.DebugAllocator(.{}){};
+    defer _ = debug_allocator.deinit();
+    const allocator = debug_allocator.allocator();
+
+    // The parsed arguments point into the iterator's memory, so it lives as long as they do.
+    var arg_iter = (if (compat.has_io)
+        process_args.iterateAllocator(allocator)
+    else
+        std.process.argsWithAllocator(allocator)) catch |err| {
+        printError(err, "Failed to read arguments");
         std.process.exit(1);
     };
+    defer arg_iter.deinit();
+
+    const args = parseArgs(&arg_iter);
 
     runCommand(allocator, args) catch |err| {
         handleError(err, args);
@@ -95,7 +116,7 @@ fn runCommand(allocator: std.mem.Allocator, args: Args) !void {
 }
 
 fn handleError(err: anyerror, args: Args) void {
-    const stderr = std.fs.File.stderr();
+    const stderr = compat.File.stderr();
     var buf: [512]u8 = undefined;
 
     const msg: []const u8 = switch (err) {
@@ -121,17 +142,15 @@ fn handleError(err: anyerror, args: Args) void {
 }
 
 fn printError(err: anyerror, context: []const u8) void {
-    const stderr = std.fs.File.stderr();
+    const stderr = compat.File.stderr();
     var buf: [256]u8 = undefined;
     const msg = std.fmt.bufPrint(&buf, "{s}: {s}\n", .{ context, @errorName(err) }) catch "Error occurred\n";
     stderr.writeAll(msg) catch {};
 }
 
-fn parseArgs(allocator: std.mem.Allocator) !Args {
-    _ = allocator;
+fn parseArgs(arg_iter: anytype) Args {
     var args = Args{};
 
-    var arg_iter = std.process.args();
     _ = arg_iter.skip(); // skip program name
 
     while (arg_iter.next()) |arg| {
@@ -190,8 +209,8 @@ fn parseArgs(allocator: std.mem.Allocator) !Args {
 }
 
 fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
-    const stdout = std.fs.File.stdout();
-    const stderr = std.fs.File.stderr();
+    const stdout = compat.File.stdout();
+    const stderr = compat.File.stderr();
 
     // Load configuration
     var cfg = blk: {
@@ -289,7 +308,7 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     }
 
     // Get current date
-    const timestamp = std.time.timestamp();
+    const timestamp = compat.timestamp();
     const epoch_secs: std.time.epoch.EpochSeconds = .{ .secs = @intCast(timestamp) };
     const year_day = epoch_secs.getEpochDay().calculateYearDay();
     const month_day = year_day.calculateMonthDay();
@@ -389,8 +408,8 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
 }
 
 fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
-    const stdout = std.fs.File.stdout();
-    const stderr = std.fs.File.stderr();
+    const stdout = compat.File.stdout();
+    const stderr = compat.File.stderr();
 
     // Load configuration
     var cfg = blk: {
@@ -435,7 +454,7 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
     }
 
     // Build complete changelog content
-    var full_output = std.ArrayListUnmanaged(u8){};
+    var full_output = std.ArrayListUnmanaged(u8).empty;
     defer full_output.deinit(allocator);
 
     // Add header
@@ -533,8 +552,7 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
         const output_path = args.output_path orelse "CHANGELOG.md";
 
         // For full regeneration, we overwrite the entire file
-        const cwd = std.fs.cwd();
-        const file = try cwd.createFile(output_path, .{});
+        const file = try compat.createFile(output_path);
         defer file.close();
         try file.writeAll(full_output.items);
 
@@ -547,13 +565,11 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
 }
 
 pub fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_content: []const u8) !void {
-    const cwd = std.fs.cwd();
-
     // Try to read existing file
-    const existing = cwd.readFileAlloc(allocator, path, 10 * 1024 * 1024) catch |err| {
+    const existing = compat.readFileAlloc(allocator, path, 10 * 1024 * 1024) catch |err| {
         if (err == error.FileNotFound) {
             // Create new file with header
-            const file = try cwd.createFile(path, .{});
+            const file = try compat.createFile(path);
             defer file.close();
             try file.writeAll("# Changelog\n\nAll notable changes to this project will be documented in this file.\n\n");
             try file.writeAll(new_content);
@@ -567,7 +583,7 @@ pub fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_conten
     const insert_pos = findInsertPosition(existing);
 
     // Write new file
-    const file = try cwd.createFile(path, .{});
+    const file = try compat.createFile(path);
     defer file.close();
 
     try file.writeAll(existing[0..insert_pos]);
@@ -590,11 +606,10 @@ fn findInsertPosition(content: []const u8) usize {
 }
 
 fn runInit() !void {
-    const stderr = std.fs.File.stderr();
-    const cwd = std.fs.cwd();
+    const stderr = compat.File.stderr();
 
     // Check if chronicle.toml already exists
-    if (cwd.statFile("chronicle.toml")) |_| {
+    if (compat.checkExists("chronicle.toml")) {
         try stderr.writeAll("chronicle.toml already exists. Use --force to overwrite.\n");
         return;
     } else |err| {
@@ -664,17 +679,17 @@ fn runInit() !void {
         \\
     ;
 
-    const file = try cwd.createFile("chronicle.toml", .{});
+    const file = try compat.createFile("chronicle.toml");
     defer file.close();
     try file.writeAll(default_config);
 
-    const stdout = std.fs.File.stdout();
+    const stdout = compat.File.stdout();
     try stdout.writeAll("Created chronicle.toml\n");
 }
 
 fn runLint(allocator: std.mem.Allocator, args: Args) !void {
-    const stdout = std.fs.File.stdout();
-    const stderr = std.fs.File.stderr();
+    const stdout = compat.File.stdout();
+    const stderr = compat.File.stderr();
 
     // Initialize git interface
     var git_repo = git.Git.init(allocator);
@@ -745,8 +760,8 @@ fn runLint(allocator: std.mem.Allocator, args: Args) !void {
 }
 
 fn runPreview(allocator: std.mem.Allocator, args: Args) !void {
-    const stdout = std.fs.File.stdout();
-    const stderr = std.fs.File.stderr();
+    const stdout = compat.File.stdout();
+    const stderr = compat.File.stderr();
 
     // Load configuration
     var cfg = blk: {
@@ -812,11 +827,11 @@ fn runPreview(allocator: std.mem.Allocator, args: Args) !void {
     defer allocator.free(filtered_commits);
 
     // Group by type
-    var feat_commits = std.ArrayListUnmanaged(changelog.Commit){};
+    var feat_commits = std.ArrayListUnmanaged(changelog.Commit).empty;
     defer feat_commits.deinit(allocator);
-    var fix_commits = std.ArrayListUnmanaged(changelog.Commit){};
+    var fix_commits = std.ArrayListUnmanaged(changelog.Commit).empty;
     defer fix_commits.deinit(allocator);
-    var other_commits = std.ArrayListUnmanaged(changelog.Commit){};
+    var other_commits = std.ArrayListUnmanaged(changelog.Commit).empty;
     defer other_commits.deinit(allocator);
 
     for (filtered_commits) |commit| {
@@ -887,7 +902,7 @@ fn runPreview(allocator: std.mem.Allocator, args: Args) !void {
 }
 
 fn printHelp() void {
-    const stdout = std.fs.File.stdout();
+    const stdout = compat.File.stdout();
     stdout.writeAll(
         \\Chronicle - Changelog Generator
         \\
@@ -952,7 +967,7 @@ fn printHelp() void {
 }
 
 fn printVersion() void {
-    const stdout = std.fs.File.stdout();
+    const stdout = compat.File.stdout();
     stdout.writeAll("chronicle 0.1.0\n") catch {};
 }
 

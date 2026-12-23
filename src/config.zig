@@ -3,6 +3,8 @@ const Allocator = std.mem.Allocator;
 
 const log = std.log.scoped(.config);
 
+const compat = @import("compat.zig");
+
 const filter_mod = @import("filter.zig");
 const FilterConfig = filter_mod.FilterConfig;
 
@@ -49,8 +51,8 @@ pub const Config = struct {
     advanced: AdvancedConfig = .{},
 
     // Allocated strings that need cleanup
-    owned_strings: std.ArrayListUnmanaged([]const u8) = .{},
-    owned_string_arrays: std.ArrayListUnmanaged([]const []const u8) = .{},
+    owned_strings: std.ArrayListUnmanaged([]const u8) = .empty,
+    owned_string_arrays: std.ArrayListUnmanaged([]const []const u8) = .empty,
 
     const Self = @This();
 
@@ -397,7 +399,7 @@ pub const TomlParser = struct {
         if (self.input[self.pos] != '"') return ConfigError.InvalidSyntax;
         self.pos += 1;
 
-        var result = std.ArrayListUnmanaged(u8){};
+        var result = std.ArrayListUnmanaged(u8).empty;
         errdefer result.deinit(self.allocator);
 
         while (self.pos < self.input.len and self.input[self.pos] != '"') {
@@ -441,7 +443,7 @@ pub const TomlParser = struct {
         if (self.input[self.pos] != '[') return ConfigError.InvalidSyntax;
         self.pos += 1;
 
-        var items = std.ArrayListUnmanaged([]const u8){};
+        var items = std.ArrayListUnmanaged([]const u8).empty;
         errdefer items.deinit(self.allocator);
 
         self.skipWhitespaceAndNewlines();
@@ -662,7 +664,7 @@ pub const TomlParser = struct {
 
             if (config.repository.commit_url_base == null and config.format.link_commits) {
                 // GitHub/GitLab style: {repo}/commit/
-                var buf = std.ArrayListUnmanaged(u8){};
+                var buf = std.ArrayListUnmanaged(u8).empty;
                 try buf.appendSlice(config.allocator, base);
                 try buf.appendSlice(config.allocator, "/commit/");
                 const url = try buf.toOwnedSlice(config.allocator);
@@ -672,7 +674,7 @@ pub const TomlParser = struct {
 
             if (config.repository.issue_url_base == null and config.format.link_issues) {
                 // GitHub/GitLab style: {repo}/issues/
-                var buf = std.ArrayListUnmanaged(u8){};
+                var buf = std.ArrayListUnmanaged(u8).empty;
                 try buf.appendSlice(config.allocator, base);
                 try buf.appendSlice(config.allocator, "/issues/");
                 const url = try buf.toOwnedSlice(config.allocator);
@@ -687,9 +689,7 @@ pub const TomlParser = struct {
 /// Returns null if file doesn't exist.
 /// Caller owns the returned Config and must call deinit.
 pub fn loadFromFile(allocator: Allocator, path: []const u8) !?Config {
-    const cwd = std.fs.cwd();
-
-    const content = cwd.readFileAlloc(allocator, path, 1024 * 1024) catch |err| {
+    const content = compat.readFileAlloc(allocator, path, 1024 * 1024) catch |err| {
         if (err == error.FileNotFound) {
             return null;
         }

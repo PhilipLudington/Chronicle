@@ -193,7 +193,7 @@ pub const Filter = struct {
     /// Filters a list of commits, returning only those that should be included.
     /// Caller owns the returned slice (but not the commit contents - they reference the input).
     pub fn filterCommits(self: *const Self, allocator: Allocator, commits: []const Commit) ![]const Commit {
-        var result = std.ArrayListUnmanaged(Commit){};
+        var result = std.ArrayListUnmanaged(Commit).empty;
         errdefer result.deinit(allocator);
 
         for (commits) |commit| {
@@ -213,7 +213,7 @@ pub const Filter = struct {
         commits: []const Commit,
         stats: *FilterStats,
     ) ![]const Commit {
-        var result = std.ArrayListUnmanaged(Commit){};
+        var result = std.ArrayListUnmanaged(Commit).empty;
         errdefer result.deinit(allocator);
 
         for (commits) |commit| {

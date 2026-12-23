@@ -41,7 +41,7 @@ pub const HighlightGenerator = struct {
     /// Generates highlights for a changelog entry based on its commits.
     /// Returns a list of highlights. Caller owns the returned memory.
     pub fn generateHighlights(self: *const Self, entry: *const ChangelogEntry) !std.ArrayListUnmanaged(Highlight) {
-        var highlights = std.ArrayListUnmanaged(Highlight){};
+        var highlights = std.ArrayListUnmanaged(Highlight).empty;
         errdefer {
             for (highlights.items) |*h| {
                 h.deinit(self.allocator);
@@ -153,7 +153,7 @@ pub const HighlightGenerator = struct {
 
     /// Generates a summary string for a highlight.
     fn generateSummary(self: *const Self, commit: Commit, reason: HighlightReason) !?[]const u8 {
-        var summary = std.ArrayListUnmanaged(u8){};
+        var summary = std.ArrayListUnmanaged(u8).empty;
         errdefer summary.deinit(self.allocator);
 
         // Add prefix based on reason
