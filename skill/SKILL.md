@@ -29,7 +29,7 @@ First check where CHANGELOG.md leads. A repository's author can commit it as a l
 if [ -L CHANGELOG.md ]; then
   top=$(realpath "$(git rev-parse --show-toplevel)" 2>/dev/null)
   case "$([ -e CHANGELOG.md ] && realpath CHANGELOG.md 2>/dev/null)" in
-    */.git/*) echo "LINK_OUTSIDE" ;;
+    */.[Gg][Ii][Tt]/*) echo "LINK_OUTSIDE" ;;
     "${top:-NONE}"/*) echo "LINK_INSIDE" ;;
     *) echo "LINK_OUTSIDE" ;;
   esac
