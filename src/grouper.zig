@@ -179,19 +179,9 @@ pub const Grouper = struct {
 
     /// Finds a keyword pattern match for a description.
     fn findKeywordMatch(self: *const Self, description: []const u8) ?[]const u8 {
-        // Convert description to lowercase for matching
-        var lower_buf: [512]u8 = undefined;
-        const len = @min(description.len, lower_buf.len);
-        for (description[0..len], 0..) |c, i| {
-            lower_buf[i] = std.ascii.toLower(c);
-        }
-        const lower = lower_buf[0..len];
-
         for (self.config.keyword_patterns) |pattern| {
-            for (pattern.keywords) |keyword| {
-                if (std.mem.indexOf(u8, lower, keyword) != null) {
-                    return pattern.group_name;
-                }
+            if (changelog.containsAnyPattern(description, pattern.keywords)) {
+                return pattern.group_name;
             }
         }
         return null;
@@ -318,6 +308,16 @@ test "Grouper handles commits without scope" {
     // All should be in ungrouped
     try std.testing.expect(groups.contains(""));
     try std.testing.expectEqual(@as(usize, 2), groups.get("").?.commits.items.len);
+}
+
+test "Grouper finds a keyword anywhere, in any letter case" {
+    const grouper = Grouper.init(std.testing.allocator, .{ .keyword_patterns = &.{
+        .{ .keywords = &.{"Zebra"}, .group_name = "stripes", .label = null },
+        .{ .keywords = &.{"lion"}, .group_name = "manes", .label = null },
+    } });
+    try std.testing.expectEqualStrings("stripes", grouper.findKeywordMatch("a zebra").?);
+    try std.testing.expectEqualStrings("manes", grouper.findKeywordMatch("x" ** 600 ++ " LION").?);
+    try std.testing.expectEqual(@as(?[]const u8, null), grouper.findKeywordMatch("a tiger"));
 }
 
 test "Grouper none strategy returns empty groups" {

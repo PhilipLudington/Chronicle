@@ -323,11 +323,13 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 
 ---
 
-## [ ] Bug CH-7S32: Exclude patterns miss text past 256 characters, and patterns with capital letters
+## [x] Bug CH-7S32: Exclude patterns miss text past 256 characters, and patterns with capital letters
 
-**Status:** Open
+**Status:** Fixed
 
-**Deferred:** after the next release — a commit is listed that should be left out; nothing is lost
+**Reviewed:** 2026-12-23 8aa57170 (gaps 4, Philip 2)
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** commit filter — `src/changelog.zig` `containsAnyPattern`
 
@@ -335,6 +337,22 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 body, so `[skip changelog]` at the end of a long body does nothing. It also turns the text into small
 letters but not the pattern, so an `exclude_patterns` entry with a capital letter never matches. The
 file `chronicle init` writes calls the match "case-insensitive".
+
+**Where each pattern looks:** `wip`, `fixup`, `squash` and `typo` search the subject line only.
+`[skip changelog]`, `[skip ci]` and the `exclude_patterns` entries search the whole message
+(Philip, 2026-12-23)
+
+**An empty entry in `exclude_patterns`:** ignored; the other entries still work (Philip, 2026-12-23)
+
+**The type and scope of a subject:** searched only for the two skip markers, so `[skip ci] feat: …` is
+left out. `feat(wip): …` stays listed, as today (code: `src/filter.zig:142`, `src/parser.zig:103`)
+
+**Letters other than A to Z:** matched as written, as today; every other match here that ignores letter
+case does the same (code: `src/filter.zig:173`, `src/changelog.zig:547`)
+
+**The same fault in two more places:** `containsMajorFeatureKeyword` (`src/highlights.zig:137`) and
+`findKeywordMatch` (`src/grouper.zig:181`) cut the text at 512 bytes and do not lower the keyword. They
+are fixed here through one shared matcher. No setting reaches either of them today (builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: long body` with a body of 300 characters that ends in
@@ -350,14 +368,21 @@ file `chronicle init` writes calls the match "case-insensitive".
 
 **Found by:** the Builder on fix/bug-ch-3bkz-full-dates, 2026-12-23, by running the steps above.
 
+**Fix:** `containsAnyPattern` in `src/changelog.zig` searches the whole text, ignores the letter case of
+both sides, and skips an empty pattern. `src/highlights.zig` and `src/grouper.zig` now call it.
+`matchesExclusionPattern` in `src/filter.zig` searches a body only for the two skip markers and the
+user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhere in the subject.
+`README.md`, `DESIGN.md`, `chronicle.toml` and `skill/SKILL.md` say where each looks.
+
+**Test:** `src/main_test.zig`, `src/highlights.zig`, `src/grouper.zig`
+
 ---
 
 ## [ ] Bug CH-5ABH: One commit with an empty message makes every command that reads it fail
 
 **Status:** Open
 
-**Deferred:** after the next release — it needs a commit made with `--allow-empty-message`; the program
-stops with an error and writes nothing
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** git log parsing — `src/git.zig` `parseCommits`, `parseCommitRecord`
 
@@ -379,4 +404,61 @@ separators between its fields, so a commit with no message loses its subject fie
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-ch-3bkz-full-dates, 2026-12-23 — code-reviewer; verified by running
+the steps above.
+
+---
+
+## [ ] Bug CH-A556: A `fixup!` or `squash!` commit is listed when its subject has a type
+
+**Status:** Open
+
+**Deferred:** after the next release — a commit is listed that should be left out; nothing is lost
+
+**System:** commit filter — `src/filter.zig` `matchesExclusionPattern`, `src/parser.zig`
+`parseConventionalCommit`
+
+**Description:** `git commit --fixup` writes `fixup! ` before the subject of the commit it mends. When that
+subject has a type, as in `fixup! feat: add export`, the parser takes `fixup! feat` as the type, and the
+filter searches only the text after the colon. The commit is listed under "Other". `squash! …` and
+`wip: …` do the same.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `fixup! feat: add export`, `squash! fix: mend import` and
+   `wip: half a page`.
+2. Run `chronicle preview`.
+
+**Expected:** None of the three is listed.
+
+**Actual:** All three are listed under "Other" (checked 2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-7S32, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-ERJK: The JSON output always says that no commits were excluded
+
+**Status:** Open
+
+**Deferred:** after the next release — one number in the JSON is wrong; the list of commits is right
+
+**System:** changelog stats — `src/main.zig` `runGenerate`, `src/changelog.zig` `ChangelogEntry`
+
+**Description:** `runGenerate` counts the excluded commits in a `FilterStats` of its own and never passes the
+count to the changelog entry. The JSON formatter prints the entry's count, which stays 0. DESIGN.md's
+example also has an `excluded_breakdown`, which the JSON does not print.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one`, `chore: two` and `docs: three`, and tag the last commit.
+2. Run `chronicle generate --dry-run --format json`.
+
+**Expected:** `"stats"` has `"included": 1` and `"excluded": 2`.
+
+**Actual:** `"excluded": 0`, while the same run prints "Included 1 commits, excluded 2" (checked
+2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on plan-review/bug-ch-7s32, 2026-12-23 — code-reviewer; verified by running
 the steps above.

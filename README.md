@@ -195,8 +195,10 @@ include_merge_commits = false
 # Exclude specific scopes
 exclude_scopes = ["internal", "deps"]
 
-# Exclude by pattern (case-insensitive substring match)
-exclude_patterns = ["wip", "fixup", "squash"]
+# Exclude by pattern (case-insensitive substring match in the description and the body)
+# Always excluded: wip, fixup, squash and typo in the subject line;
+# [skip changelog] and [skip ci] anywhere in the message
+exclude_patterns = ["experiment", "temp"]
 
 [format]
 show_hashes = true

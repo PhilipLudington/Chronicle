@@ -76,6 +76,8 @@ pub const Commit = struct {
     date: []const u8,
     breaking: bool,
     issues: []const []const u8,
+    /// The whole subject holds a skip marker. `description` lacks the type and scope, where one can stand.
+    has_subject_skip_marker: bool = false,
 
     /// Creates a commit struct, duplicating all strings using the provided allocator.
     /// Caller owns the returned struct and must call deinit to free memory.
@@ -119,6 +121,7 @@ pub const Commit = struct {
             .date = date,
             .breaking = self.breaking,
             .issues = issues,
+            .has_subject_skip_marker = self.has_subject_skip_marker,
         };
     }
 
@@ -541,32 +544,41 @@ pub fn splitLines(allocator: Allocator, text: []const u8) ![]const []const u8 {
     return try lines.toOwnedSlice(allocator);
 }
 
-/// Checks if a string contains any of the given patterns (case-insensitive).
+/// Checks if the whole text contains any of the given patterns, ignoring the case of A to Z.
+/// An empty pattern matches nothing.
 pub fn containsAnyPattern(text: []const u8, patterns: []const []const u8) bool {
-    var lower_buf: [256]u8 = undefined;
-    const lower = std.ascii.lowerString(&lower_buf, text[0..@min(text.len, lower_buf.len)]);
-
     for (patterns) |pattern| {
-        if (std.mem.indexOf(u8, lower, pattern) != null) {
+        if (pattern.len > 0 and std.ascii.indexOfIgnoreCase(text, pattern) != null) {
             return true;
         }
     }
     return false;
 }
 
-/// Default patterns that indicate a commit should be excluded.
-pub const default_exclude_patterns = [_][]const u8{
+/// Words that exclude a commit when its subject holds one.
+/// They are ordinary words, so in a body they rarely say anything about the commit itself.
+const subject_exclude_words = [_][]const u8{
     "wip",
     "fixup",
     "squash",
     "typo",
+};
+
+/// Markers that exclude a commit wherever they stand in its message.
+const skip_markers = [_][]const u8{
     "[skip changelog]",
     "[skip ci]",
 };
 
-/// Checks if a commit message indicates it should be excluded.
-pub fn shouldExcludeByMessage(message: []const u8) bool {
-    return containsAnyPattern(message, &default_exclude_patterns);
+/// Checks if a commit's subject indicates it should be excluded.
+/// For its body, use `hasSkipMarker`.
+pub fn shouldExcludeByMessage(subject: []const u8) bool {
+    return containsAnyPattern(subject, &subject_exclude_words) or hasSkipMarker(subject);
+}
+
+/// Checks if a text holds a marker that excludes its commit.
+pub fn hasSkipMarker(text: []const u8) bool {
+    return containsAnyPattern(text, &skip_markers);
 }
 
 /// Checks if a commit is a merge commit based on message prefix.

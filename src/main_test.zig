@@ -643,3 +643,65 @@ test "generate finds no previous tag when the only earlier commits have none" {
     try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
     try temp.expectShell("2\n", "\"$CHRONICLE\" generate --quiet --dry-run | grep -c '^- '");
 }
+
+const filler = "x" ** 300;
+
+/// Fails unless `preview` lists exactly `expected`, newest commit first, under these exclude patterns.
+fn expectListed(expected: []const u8, comptime exclude_patterns: []const u8, messages: []const []const u8) !void {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for (messages) |message| try temp.commit(message);
+    try temp.expectShell(expected, "printf '[filter]\\nexclude_patterns = " ++ exclude_patterns ++ "\\n' > chronicle.toml\n" ++
+        "\"$CHRONICLE\" preview --quiet | grep '^- ' || true");
+}
+
+test "a skip marker or a user's pattern hides a commit wherever it stands in the message" {
+    try expectListed("- plain\n", "[\"zebra\"]", &.{
+        "feat: plain",
+        "feat: early changelog marker\n\n[skip changelog]",
+        "feat: early ci marker\n\n[skip ci]",
+        "feat: early pattern\n\nzebra",
+        "feat: late changelog marker\n\n" ++ filler ++ " [Skip Changelog]",
+        "feat: late ci marker\n\n" ++ filler ++ " [skip ci]",
+        "feat: late pattern\n\n" ++ filler ++ " zebra",
+        "feat: " ++ filler ++ " [skip changelog]",
+        "[skip ci] feat: marker before the type",
+        "fix(ui)[Skip Changelog]: marker after the scope",
+        "feat: " ++ filler ++ " zebra",
+    });
+}
+
+test "a user's pattern ignores letter case in the pattern and in the message" {
+    try expectListed("- plain\n", "[\"Zebra\", \"[NO LOG]\"]", &.{
+        "feat: plain",
+        "feat: a zebra",
+        "feat: a Zebra",
+        "feat: a ZEBRA",
+        "feat: marked\n\n[no log]",
+    });
+}
+
+test "wip, fixup, squash and typo hide a commit only from its subject" {
+    for ([_][]const u8{ "wip", "fixup", "squash", "typo", "Typo", "swipe" }) |word| {
+        var arena = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena.deinit();
+        const allocator = arena.allocator();
+        errdefer std.debug.print("word: {s}\n", .{word});
+        try expectListed("- (ui) late in body\n- early in body\n", "[]", &.{
+            try std.fmt.allocPrint(allocator, "feat: about {s} here", .{word}),
+            try std.fmt.allocPrint(allocator, "feat: {s} {s}", .{ filler, word }),
+            try std.fmt.allocPrint(allocator, "feat: early in body\n\nAbout {s} here.", .{word}),
+            try std.fmt.allocPrint(allocator, "feat(ui): late in body\n\n{s} {s}", .{ filler, word }),
+        });
+    }
+}
+
+test "a plain word in the scope of a subject does not hide a commit" {
+    try expectListed("- (wip) add a\n", "[]", &.{"feat(wip): add a"});
+}
+
+test "an empty exclude pattern is ignored" {
+    const messages = [_][]const u8{ "feat: plain", "feat: a zebra\n\nIts body." };
+    try expectListed("- a zebra\n- plain\n", "[\"\"]", &messages);
+    try expectListed("- plain\n", "[\"\", \"zebra\"]", &messages);
+}

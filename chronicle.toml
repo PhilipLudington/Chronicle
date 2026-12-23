@@ -19,8 +19,9 @@ include_merge_commits = false
 # Scopes to exclude from the changelog
 exclude_scopes = ["deps", "internal"]
 
-# Patterns to exclude (case-insensitive substring match)
-# Default patterns: wip, fixup, squash, typo, [skip changelog], [skip ci]
+# Patterns to exclude (case-insensitive substring match in the description and the body)
+# Always excluded: wip, fixup, squash and typo in the subject line;
+# [skip changelog] and [skip ci] anywhere in the message
 exclude_patterns = []
 
 [format]
