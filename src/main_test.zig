@@ -256,6 +256,27 @@ test "refExists reads a ref named like an option as a ref" {
     try testing.expect(!try repo.refExists("--output=no-such-tag"));
 }
 
+test "refExists and getCurrentBranch answer no only when git says no" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat: first");
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    try temp.run(&.{ "checkout", "--quiet", "-b", "topic" });
+    const branch = (try repo.getCurrentBranch()).?;
+    defer testing.allocator.free(branch);
+    try testing.expectEqualStrings("topic", branch);
+    try testing.expect(try repo.refExists("topic"));
+    try testing.expect(!try repo.refExists("no-such-ref"));
+    try temp.run(&.{ "checkout", "--quiet", "--detach" });
+    try testing.expectEqual(@as(?[]const u8, null), try repo.getCurrentBranch());
+
+    try temp.expectShell("", break_config);
+    try testing.expectError(error.CommandFailed, repo.refExists("topic"));
+    try testing.expectError(error.CommandFailed, repo.getCurrentBranch());
+}
+
 test "writeChangelog creates the file, then puts a newer entry above the older one" {
     var temp = try TempRepo.init();
     defer temp.deinit();
@@ -423,4 +444,165 @@ test "init creates chronicle.toml once, and never through a link" {
         \\true
         ,
     );
+}
+
+/// Every command that reads the repository, each run where the tag v1.0.0 exists.
+const git_commands = [_][]const u8{
+    "generate",
+    "generate --quiet",
+    "generate --full",
+    "generate --full --quiet",
+    "generate --version-tag v1.0.0 --dry-run",
+    "preview",
+    "lint",
+};
+
+/// Makes git refuse every command in the repository.
+const break_config = "echo '[broken' >> .git/config";
+
+test "every command fails and names git when git is not installed" {
+    for (git_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator, "PATH=/nonexist \"$CHRONICLE\" {s}", .{command});
+        defer testing.allocator.free(script);
+        var result = try temp.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("script: {s}\n", .{script});
+
+        // The whole of stderr: a line such as "No tags found" before the error would be false.
+        try testing.expectEqualStrings("Error: Git not found. Please install git and ensure it's in your PATH.\n", result.stderr);
+        try testing.expectEqualStrings("", result.stdout);
+        try testing.expectEqual(@as(?u8, 1), result.exit_code);
+        try temp.expectShell("", "ls");
+    }
+}
+
+test "every command fails when git starts and then fails" {
+    const setups = [_][]const u8{
+        break_config,
+        // The commit HEAD names is gone.
+        "rm -rf .git/objects/??",
+        // What a Mac without the developer tools has for git: it exits 1, as git does for a plain "no".
+        \\mkdir ../bin
+        \\printf '#!/bin/sh\necho "xcrun: error: invalid active developer path" >&2\nexit 1\n' > ../bin/git
+        \\chmod +x ../bin/git
+        ,
+    };
+    for (setups) |setup| for (git_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        try temp.expectShell("", setup);
+
+        const script = try std.fmt.allocPrint(
+            testing.allocator,
+            "PATH=\"$(cd .. && pwd)/bin:$PATH\" \"$CHRONICLE\" {s}",
+            .{command},
+        );
+        defer testing.allocator.free(script);
+        var result = try temp.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("setup: {s}\nscript: {s}\nstderr: {s}\n", .{ setup, script, result.stderr });
+
+        try testing.expect(std.mem.indexOf(u8, result.stderr, "Error: Git command failed.") != null);
+        try testing.expect(std.ascii.indexOfIgnoreCase(result.stderr, "no tags found") == null);
+        try testing.expectEqualStrings("", result.stdout);
+        try testing.expectEqual(@as(?u8, 1), result.exit_code);
+        try temp.expectShell("", "ls");
+    };
+}
+
+test "a damaged branch is an error, not a branch with no commits" {
+    // Not `generate --full`, which reads only the tags.
+    const commands = [_][]const u8{ "generate", "preview", "lint" };
+    // An empty file is what a crash can leave.
+    const contents = [_][]const u8{ "", "garbage" };
+    for (contents) |content| for (commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+
+        const script = try std.fmt.allocPrint(
+            testing.allocator,
+            "printf '{s}' > \".git/$(git symbolic-ref HEAD)\"; \"$CHRONICLE\" {s}",
+            .{ content, command },
+        );
+        defer testing.allocator.free(script);
+        var result = try temp.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("script: {s}\nstderr: {s}\n", .{ script, result.stderr });
+
+        try testing.expect(std.mem.indexOf(u8, result.stderr, "Error: Git command failed.") != null);
+        try testing.expect(std.ascii.indexOfIgnoreCase(result.stderr, "no tags found") == null);
+        try testing.expectEqual(@as(?u8, 1), result.exit_code);
+    };
+}
+
+test "generate --full fails when git cannot show a tag's date" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    // A git that fails at `show` and is the real one otherwise.
+    try temp.expectShell("",
+        \\mkdir ../bin
+        \\printf '#!/bin/sh\n[ "$1" = show ] && exit 1\nexec "%s" "$@"\n' "$(command -v git)" > ../bin/git
+        \\chmod +x ../bin/git
+    );
+    try temp.expectShell("exit 1\n",
+        \\PATH="$(cd .. && pwd)/bin:$PATH" "$CHRONICLE" generate --full --quiet
+        \\echo "exit $?"; ls
+    );
+}
+
+test "generate --full gives a tag that names no commit a placeholder date" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    try temp.expectShell("## [v4] - YYYY-MM-DD\n## [v3] - YYYY-MM-DD\n## [v2] - YYYY-MM-DD\n",
+        \\git update-ref refs/tags/v2 "$(git hash-object -w -t blob /dev/null)"
+        \\git update-ref refs/tags/v3 "$(echo text | git hash-object -w --stdin)"
+        \\# Longer than the most output Chronicle reads from git.
+        \\git update-ref refs/tags/v4 "$(head -c 11000000 /dev/zero | git hash-object -w --stdin)"
+        \\"$CHRONICLE" generate --full --quiet && grep YYYY CHANGELOG.md
+    );
+}
+
+test "a repository with no tag to find is no error" {
+    const no_commits = "rm -rf .git && git init --quiet .";
+    const no_tags = "git update-ref -d refs/tags/v1.0.0";
+    // HEAD has no commit, though the repository has a tag.
+    const new_branch = "git symbolic-ref HEAD refs/heads/fresh";
+    const cases = [_]struct { setup: []const u8, command: []const u8, prints: []const u8 }{
+        .{ .setup = no_commits, .command = "generate", .prints = "No tags found. Please specify --version-tag" },
+        .{ .setup = no_commits, .command = "generate --full", .prints = "No tags found. Cannot generate full changelog." },
+        .{ .setup = no_tags, .command = "generate", .prints = "No tags found. Please specify --version-tag" },
+        .{ .setup = no_tags, .command = "generate --full", .prints = "No tags found. Cannot generate full changelog." },
+        .{ .setup = no_tags, .command = "generate --version-tag v2 --to HEAD --dry-run", .prints = "- first" },
+        .{ .setup = no_tags, .command = "preview", .prints = "Showing all commits (no tags found)" },
+        .{ .setup = no_tags, .command = "lint", .prints = "Linted 1 commits: 1 valid, 0 invalid" },
+        .{ .setup = new_branch, .command = "generate", .prints = "No tags found. Please specify --version-tag" },
+        // The tag is on the first commit, so there is nothing before it.
+        .{ .setup = "true", .command = "generate --dry-run", .prints = "- first" },
+        // The version is not a tag yet.
+        .{ .setup = "true", .command = "generate --version-tag v2 --to HEAD --dry-run", .prints = "- first" },
+    };
+    for (cases) |case| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        try temp.expectShell("", case.setup);
+
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" {s} 2>&1", .{case.command});
+        defer testing.allocator.free(script);
+        var result = try temp.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("setup: {s}\nscript: {s}\noutput: {s}\n", .{ case.setup, script, result.stdout });
+        try testing.expect(std.mem.indexOf(u8, result.stdout, case.prints) != null);
+        try testing.expectEqual(@as(?u8, 0), result.exit_code);
+    }
+}
+
+test "generate finds no previous tag when the only earlier commits have none" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat: first");
+    try temp.commit("fix: second");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    try temp.expectShell("2\n", "\"$CHRONICLE\" generate --quiet --dry-run | grep -c '^- '");
 }
