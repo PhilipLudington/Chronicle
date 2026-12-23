@@ -36,10 +36,9 @@ enters `Chronicle`, the folder that clone makes.
 
 **Status:** Open
 
-**Deferred:** after the next release — it affects only this repository's own changelog, and no
-release is tagged yet
-
 **System:** repository config — `chronicle.toml` `[repository] url`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** `chronicle.toml` line 6 still holds the placeholder
 `https://github.com/user/chronicle`, so the commit and issue links in this repository's generated
@@ -66,9 +65,11 @@ by running the steps above.
 
 **Status:** Open
 
-**Deferred:** after the next release — it builds with Zig 0.15.2, so there is a working toolchain
+**Reviewed:** 2026-12-23 78fe7f3e (gaps 2, Philip 0)
 
 **System:** build — `src/main.zig`, `build.zig`, `build.zig.zon`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** `README.md` line 21 says "Requires Zig 0.15+", but the source does not compile with
 Zig 0.16.0. `src/main.zig:57` uses `std.heap.GeneralPurposeAllocator`, which 0.16 removed. The
@@ -83,7 +84,10 @@ because it does not compile that code, so the tests do not show the failure.
 **Actual:** `src/main.zig:57:23: error: root source file struct 'heap' has no member named
 'GeneralPurposeAllocator'`. The same tree builds with Zig 0.15.2 (both checked 2026-12-23).
 
-**Verified by:** the steps to reproduce above — answer key: **Expected**
+**Verified by:** the steps to reproduce above, on Zig 0.15.2 and on 0.16.0 — answer key: **Expected**
+
+**Supported versions:** the fix keeps 0.15 building and adds 0.16; the stated minimum does not move
+(rule: CLAUDE.md § Project Overview, "Requires Zig 0.15+")
 
 **Found by:** /ship-pr gates on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop;
 verified by building `main` at 060fb2e.

@@ -546,7 +546,7 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
     }
 }
 
-fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_content: []const u8) !void {
+pub fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_content: []const u8) !void {
     const cwd = std.fs.cwd();
 
     // Try to read existing file
@@ -960,4 +960,8 @@ test "parseArgs returns default help command" {
     // Basic smoke test
     const args = Args{};
     try std.testing.expectEqual(Command.help, args.command);
+}
+
+test {
+    _ = @import("main_test.zig");
 }
