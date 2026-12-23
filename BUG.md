@@ -32,9 +32,11 @@ enters `Chronicle`, the folder that clone makes.
 
 ---
 
-## [ ] Bug CH-FHGG: Chronicle's own changelog links every commit to a placeholder address
+## [x] Bug CH-FHGG: Chronicle's own changelog links every commit to a placeholder address
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 6dd3c85a (gaps 0, Philip 0)
 
 **System:** repository config — `chronicle.toml` `[repository] url`
 
@@ -58,6 +60,10 @@ returns 404 (checked 2026-12-23).
 
 **Found by:** /qa-review on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop; verified
 by running the steps above.
+
+**Fix:** `chronicle.toml:6` names `https://github.com/PhilipLudington/Chronicle`.
+
+**Test:** `src/main_test.zig`
 
 ---
 

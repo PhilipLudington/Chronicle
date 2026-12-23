@@ -3,7 +3,7 @@
 
 [repository]
 # Repository URL for generating links to commits and issues
-url = "https://github.com/user/chronicle"
+url = "https://github.com/PhilipLudington/Chronicle"
 
 [filter]
 # Include/exclude commit types
