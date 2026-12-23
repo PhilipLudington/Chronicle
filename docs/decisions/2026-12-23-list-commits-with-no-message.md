@@ -18,7 +18,7 @@ rule, it would hold a line with a commit hash and no words.
 ## What we decided, and why
 Chronicle lists the commit under "Other" as `(no message)`, in `preview`, in every format of `generate`, and
 in `generate --full`, so that no commit disappears from the changelog. The hash follows the rule of each
-output: `generate` shows it unless `show_hashes` is off, and `preview` never shows hashes.
+output. Markdown shows it unless `show_hashes` is off, GitHub and JSON always do, and `preview` never does.
 
 Chronicle adds the words when it prints. They are not part of the commit, so a pattern in
 `exclude_patterns` does not match them.
