@@ -214,6 +214,8 @@ release whose `git rev-parse` accepts it.
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 94a9813a (gaps 8, Philip 0)
+
 **System:** changelog writing — `src/main.zig` `writeChangelog`, `runFullGenerate`
 
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
@@ -222,6 +224,35 @@ release whose `git rev-parse` accepts it.
 repository that commits `CHANGELOG.md` as a link to a file elsewhere gets commit text written into that
 file, and `--full` replaces the whole file. When the target is a shell start-up file, that text can run
 as commands.
+
+**The rule:** a path that goes through a link inside the repository must end inside the repository.
+Otherwise the program writes nothing and exits 1.
+
+**Link that stays inside the repository:** written through as today, because the defect is the write
+"to a file outside the repository" (rule: this entry's title). The `.git` folder counts as outside: no
+commit holds it, and git runs programs from it (builder's choice)
+
+**File named with `--output`:** the same rule, because `CHANGELOG.md` is that option's default and
+`-o CHANGELOG.md` names the same file (rule: README.md § Usage, `-o`). A link outside the repository,
+such as `/dev/stdout`, is not the repository author's, so it is followed as today
+
+**Parent folder that is a link:** the same rule, so `-o docs/CHANGELOG.md` is refused when the
+repository's `docs` leads outside (rule: this entry's title)
+
+**Link to a missing file:** the same rule: plain `generate` would create the file outside
+(code: `src/main.zig:572`)
+
+**Message:** one line that names the path, the reason and the way out, like the others in `handleError`
+(code: `src/main.zig:123`)
+
+**`chronicle init`:** `chronicle.toml` as a link to a missing file has the same hole, and gets the
+answer any existing `chronicle.toml` gets, "already exists" (code: `src/main.zig:612`, `682`)
+
+**The skill:** `skill/SKILL.md` writes `CHANGELOG.md` itself, so it makes the same check before it
+reads or writes the file (code: `skill/SKILL.md` Steps 1 and 7)
+
+**Where the check sits:** just before the file is read or written; the repository's author cannot swap
+the link in between (builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository with one tagged `feat:` commit, run
