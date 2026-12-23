@@ -434,3 +434,31 @@ filter searches only the text after the colon. The commit is listed under "Other
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on Bug CH-7S32, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-ERJK: The JSON output always says that no commits were excluded
+
+**Status:** Open
+
+**Deferred:** after the next release — one number in the JSON is wrong; the list of commits is right
+
+**System:** changelog stats — `src/main.zig` `runGenerate`, `src/changelog.zig` `ChangelogEntry`
+
+**Description:** `runGenerate` counts the excluded commits in a `FilterStats` of its own and never passes the
+count to the changelog entry. The JSON formatter prints the entry's count, which stays 0. DESIGN.md's
+example also has an `excluded_breakdown`, which the JSON does not print.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one`, `chore: two` and `docs: three`, and tag the last commit.
+2. Run `chronicle generate --dry-run --format json`.
+
+**Expected:** `"stats"` has `"included": 1` and `"excluded": 2`.
+
+**Actual:** `"excluded": 0`, while the same run prints "Included 1 commits, excluded 2" (checked
+2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on plan-review/bug-ch-7s32, 2026-12-23 — code-reviewer; verified by running
+the steps above.
