@@ -349,3 +349,34 @@ file `chronicle init` writes calls the match "case-insensitive".
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on fix/bug-ch-3bkz-full-dates, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-5ABH: One commit with an empty message makes every command that reads it fail
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a commit made with `--allow-empty-message`; the program
+stops with an error and writes nothing
+
+**System:** git log parsing — `src/git.zig` `parseCommits`, `parseCommitRecord`
+
+**Description:** `parseCommits` trims the NUL bytes from the end of each commit's record. They are also the
+separators between its fields, so a commit with no message loses its subject field, and
+`parseCommitRecord` returns `ParseError`. The whole command then stops, whatever the other commits hold.
+`showCommit` uses the same parser.
+
+**Steps to reproduce:**
+1. In a scratch repository with one tagged commit, run
+   `git commit --allow-empty --allow-empty-message -m ''`.
+2. Run `chronicle preview`, then `chronicle lint`.
+
+**Expected:** Both commands read the commit as one with no message, and `preview` lists the others.
+
+**Actual:** Both print "Error: Failed to parse git output." and exit 1 (checked 2026-12-23 with Zig
+0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-3bkz-full-dates, 2026-12-23 — code-reviewer; verified by running
+the steps above.
