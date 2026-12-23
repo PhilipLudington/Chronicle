@@ -121,10 +121,14 @@ Why: `docs/decisions/2026-12-23-list-commits-with-no-message.md`.
 - `build:` — build system changes
 - Merge commits
 - Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
+- Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
+  `fixup! ` or `squash! `, such as `fixup! feat: …`
 - Commits with `[skip changelog]` or `[skip ci]` anywhere in the message
 
-Text matches in any letter case, and as part of a word. `exclude_patterns` in `chronicle.toml` adds
-patterns that match in the description and the body; an empty one is ignored.
+Text matches in any letter case, and as part of a word. The four words count as a type only when they are
+all of it, and never as a scope: `swipe: …`, `Squash migrations: …` and `feat(wip): …` are listed.
+`exclude_patterns` in `chronicle.toml` adds patterns that match in the description and the body; an empty
+one is ignored.
 Why: `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`.
 
 ### Output Formats

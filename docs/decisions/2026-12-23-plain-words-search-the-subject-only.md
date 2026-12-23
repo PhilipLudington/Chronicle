@@ -1,7 +1,7 @@
 # The plain exclude words search only a commit's subject line (2026-12-23)
 
 **Decided by:** Philip, 2026-12-23 · **Status:** Decided
-**Led to:** Bug CH-7S32, DESIGN.md § Filtering
+**Led to:** Bug CH-7S32, Bug CH-A556, DESIGN.md § Filtering
 
 ## What prompted it
 Chronicle leaves out a commit whose message holds `wip`, `fixup`, `squash`, `typo`, `[skip changelog]`
@@ -32,5 +32,9 @@ entry in `exclude_patterns` is ignored, and the other entries still work.
 
 ## What it does not settle
 - Part of a word still counts in a subject line, so `feat: add swipe gestures` is left out.
-- The type and scope before the colon are searched only for `[skip changelog]` and `[skip ci]`. The plain
-  words and the user's own patterns skip them, as before.
+- The scope before the colon is searched only for `[skip changelog]` and `[skip ci]`. The plain words and
+  the user's own patterns skip it, as before. The user's patterns skip the type too.
+- Bug CH-A556 settled the type for the plain words: a commit is left out when its type is exactly one of
+  them (`wip: …`), or when its subject starts with `fixup! ` or `squash! ` (`fixup! feat: …`). A longer
+  type that holds one, such as `swipe: …` or `Squash migrations: …`, stays listed, because it is real work.
+- `amend! …`, which `git commit --fixup=amend:<commit>` writes, stays listed. It is not among the words.

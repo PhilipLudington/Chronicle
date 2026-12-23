@@ -394,6 +394,9 @@ For each commit, apply this regex to the subject line:
 - `ci:` commits
 - `build:` commits
 - Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
+- Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
+  `fixup! ` or `squash! `, such as `fixup! feat: …`. Keep a longer type that holds one of the words
+  (`swipe: …`, `Squash migrations: …`) and a scope that does (`feat(wip): …`).
 - Commits with `[skip changelog]` or `[skip ci]` anywhere in the message
 - Merge commits (subject starting with "Merge ")
 

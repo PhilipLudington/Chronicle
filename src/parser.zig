@@ -18,6 +18,8 @@ pub const ParseError = error{
 /// Result of parsing a conventional commit message.
 pub const ParsedMessage = struct {
     commit_type: CommitType,
+    /// The type as written, without the scope and `!`. A slice of the subject.
+    type_name: []const u8,
     scope: ?[]const u8,
     description: []const u8,
     breaking: bool,
@@ -85,6 +87,7 @@ pub fn parseConventionalCommit(subject: []const u8) ?ParsedMessage {
 
     return ParsedMessage{
         .commit_type = commit_type,
+        .type_name = type_str,
         .scope = scope,
         .description = description_raw,
         .breaking = breaking,
@@ -195,6 +198,7 @@ pub fn parseRawCommit(allocator: Allocator, raw: RawCommit) !Commit {
         .breaking = breaking,
         .issues = issues,
         .has_subject_skip_marker = changelog.hasSkipMarker(raw.subject),
+        .has_excluded_type_name = if (parsed) |p| changelog.isExcludedTypeName(p.type_name) else false,
     };
 }
 

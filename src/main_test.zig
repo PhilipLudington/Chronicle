@@ -717,6 +717,60 @@ test "a plain word in the scope of a subject does not hide a commit" {
     try expectListed("- (wip) add a\n", "[]", &.{"feat(wip): add a"});
 }
 
+test "a commit whose type is a plain word, or that git marks as a fixup or squash, is hidden" {
+    try expectListed("- plain\n", "[]", &.{
+        "feat: plain",
+        "fixup! feat: add export",
+        "squash! fix: mend import",
+        "fixup! feat(ui)!: add export",
+        "fixup! fixup! feat: add export",
+        "squash! fixup! feat: add export",
+        "fixup! amend! feat: add export",
+        "Fixup! feat: add export",
+        "wip: half a page",
+        "WIP: half a page",
+        "wip(ui): half a page",
+        "wip!: half a page",
+        "fixup: half a page",
+        "squash: half a page",
+        "typo: half a page",
+    });
+}
+
+test "a plain word before the colon that is not the whole type does not hide a commit" {
+    try expectListed(
+        \\- (typo) add d
+        \\- add a
+        \\- add i"
+        \\- amend! add h
+        \\- add g
+        \\- add f
+        \\- add e
+        \\- add c
+        \\- add b
+        \\
+    , "[]", &.{
+        "feat: add a",
+        "swipe: add b",
+        "typography: add c",
+        "feat(typo)!: add d",
+        "Squash migrations: add e",
+        "Fix typo in README: add f",
+        "amend! feat: add g",
+        "amend! add h",
+        "Revert \"fixup! feat: add i\"",
+    });
+}
+
+test "lint accepts a fixup, squash or wip commit that has a type" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{ "fixup! feat: add export", "squash! fix: mend import", "wip: half a page" }) |message| {
+        try temp.commit(message);
+    }
+    try temp.expectShell("OK (wip: half a page)\nOK (squash! fix: mend import)\nOK (fixup! feat: add export)\n", "\"$CHRONICLE\" lint | sed -n 's/^OK: *[0-9a-f]* /OK /p'");
+}
+
 test "an empty exclude pattern is ignored" {
     const messages = [_][]const u8{ "feat: plain", "feat: a zebra\n\nIts body." };
     try expectListed("- a zebra\n- plain\n", "[\"\"]", &messages);
