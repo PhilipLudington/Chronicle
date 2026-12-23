@@ -391,6 +391,19 @@ separators between its fields, so a commit with no message loses its subject fie
 `parseCommitRecord` returns `ParseError`. The whole command then stops, whatever the other commits hold.
 `showCommit` uses the same parser.
 
+**How records are told apart:** by count. Every record is the same six fields, each ended by one NUL, so
+an empty field anywhere (author name, subject, body) is just an empty field. Git prints no NUL inside a
+field, so no commit text can be taken for a separator (builder's choice)
+
+**A tag on a commit with no message:** `generate --full` shows that commit's date
+(rule: Bug CH-3BKZ, **Expected**). A tag on a file or a tree keeps the placeholder date, a small file
+with NUL bytes in it included, which today is read as a commit; a git that fails is still an error
+(code: `src/main.zig` `runFullGenerate`; rule: README.md § Usage)
+
+**`lint`:** counts the commit as invalid, and prints its line in the usual form with nothing between the
+parentheses: `INVALID: 5168b31 ()` (code: `src/parser.zig` "parseConventionalCommit returns null for
+invalid format", `src/main.zig` `runLint`)
+
 **Steps to reproduce:**
 1. In a scratch repository with one tagged commit, run
    `git commit --allow-empty --allow-empty-message -m ''`.
