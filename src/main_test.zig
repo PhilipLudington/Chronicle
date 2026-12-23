@@ -512,6 +512,31 @@ test "every command fails when git starts and then fails" {
     };
 }
 
+test "a damaged branch is an error, not a branch with no commits" {
+    // Not `generate --full`, which reads only the tags.
+    const commands = [_][]const u8{ "generate", "preview", "lint" };
+    // An empty file is what a crash can leave.
+    const contents = [_][]const u8{ "", "garbage" };
+    for (contents) |content| for (commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+
+        const script = try std.fmt.allocPrint(
+            testing.allocator,
+            "printf '{s}' > \".git/$(git symbolic-ref HEAD)\"; \"$CHRONICLE\" {s}",
+            .{ content, command },
+        );
+        defer testing.allocator.free(script);
+        var result = try temp.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("script: {s}\nstderr: {s}\n", .{ script, result.stderr });
+
+        try testing.expect(std.mem.indexOf(u8, result.stderr, "Error: Git command failed.") != null);
+        try testing.expect(std.ascii.indexOfIgnoreCase(result.stderr, "no tags found") == null);
+        try testing.expectEqual(@as(?u8, 1), result.exit_code);
+    };
+}
+
 test "generate --full fails when git cannot show a tag's date" {
     var temp = try initLinkRepo();
     defer temp.deinit();
@@ -530,9 +555,11 @@ test "generate --full fails when git cannot show a tag's date" {
 test "generate --full gives a tag that names no commit a placeholder date" {
     var temp = try initLinkRepo();
     defer temp.deinit();
-    try temp.expectShell("## [v3] - YYYY-MM-DD\n## [v2] - YYYY-MM-DD\n",
+    try temp.expectShell("## [v4] - YYYY-MM-DD\n## [v3] - YYYY-MM-DD\n## [v2] - YYYY-MM-DD\n",
         \\git update-ref refs/tags/v2 "$(git hash-object -w -t blob /dev/null)"
         \\git update-ref refs/tags/v3 "$(echo text | git hash-object -w --stdin)"
+        \\# Longer than the most output Chronicle reads from git.
+        \\git update-ref refs/tags/v4 "$(head -c 11000000 /dev/zero | git hash-object -w --stdin)"
         \\"$CHRONICLE" generate --full --quiet && grep YYYY CHANGELOG.md
     );
 }
