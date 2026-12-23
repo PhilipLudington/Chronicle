@@ -131,6 +131,18 @@ pub const Git = struct {
         return self.runCommand(args);
     }
 
+    /// Gets the top folder of the repository's files.
+    /// Returns null when there is none, as in a bare repository. Caller owns the returned memory.
+    pub fn getWorkTree(self: *const Self) !?[]u8 {
+        const answer = try self.runCommand(&.{ "rev-parse", "--is-inside-work-tree" });
+        defer self.allocator.free(answer);
+        if (!std.mem.eql(u8, std.mem.trimEnd(u8, answer, "\r\n"), "true")) return null;
+
+        const output = try self.runCommand(&.{ "rev-parse", "--show-toplevel" });
+        defer self.allocator.free(output);
+        return try self.allocator.dupe(u8, std.mem.trimEnd(u8, output, "\r\n"));
+    }
+
     /// Gets all tags in the repository, sorted by version (newest first).
     /// Caller owns the returned slice and its contents.
     pub fn getTags(self: *const Self) ![][]const u8 {

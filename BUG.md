@@ -210,9 +210,9 @@ release whose `git rev-parse` accepts it.
 
 ---
 
-## [ ] Bug CH-FEH5: `generate` writes through a symlinked `CHANGELOG.md` to a file outside the repository
+## [x] Bug CH-FEH5: `generate` writes through a symlinked `CHANGELOG.md` to a file outside the repository
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 94a9813a (gaps 8, Philip 0)
 
@@ -267,3 +267,10 @@ the link in between (builder's choice)
 
 **Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
 the steps above with a scratch path.
+
+**Fix:** both `generate` commands take the output path from `checkedOutputPath` in `src/main.zig`. It
+asks `src/output_path.zig` to follow the path one link at a time, and returns
+`OutputOutsideRepository` when a link in the repository leads outside. `init` creates `chronicle.toml`
+only when nothing has that name. `skill/SKILL.md` checks the link before it reads or writes the file.
+
+**Test:** `src/main_test.zig`

@@ -66,13 +66,39 @@ pub fn createFile(path: []const u8) !File {
     return .{ .inner = inner };
 }
 
-/// Returns `error.FileNotFound` when nothing exists at the path.
-pub fn checkExists(path: []const u8) !void {
-    if (has_io) {
-        _ = try cwd().statFile(currentIo(), path, .{});
-    } else {
-        _ = try cwd().statFile(path);
-    }
+/// Creates a file that must not exist yet. Caller must close it.
+/// Returns `error.PathAlreadyExists` when anything is at the path, a link to a missing file included.
+pub fn createNewFile(path: []const u8) !File {
+    const inner = if (has_io)
+        try cwd().createFile(currentIo(), path, .{ .exclusive = true })
+    else
+        try cwd().createFile(path, .{ .exclusive = true });
+    return .{ .inner = inner };
+}
+
+/// Returns the text a link holds, or null when the path is no link or nothing is there.
+/// Caller owns the returned memory.
+pub fn readLinkAlloc(allocator: Allocator, path: []const u8) !?[]u8 {
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const result = if (has_io)
+        cwd().readLink(currentIo(), path, &buffer)
+    else
+        cwd().readLink(path, &buffer);
+    const target = result catch |err| switch (err) {
+        error.NotLink, error.FileNotFound, error.NotDir => return null,
+        else => return err,
+    };
+    return try allocator.dupe(u8, if (has_io) buffer[0..target] else target);
+}
+
+/// Returns the absolute path of an existing file or folder, with every link resolved.
+/// Caller owns the returned memory.
+pub fn realPathAlloc(allocator: Allocator, path: []const u8) ![]u8 {
+    if (!has_io) return cwd().realpathAlloc(allocator, path);
+
+    var buffer: [std.fs.max_path_bytes]u8 = undefined;
+    const len = try cwd().realPathFile(currentIo(), path, &buffer);
+    return allocator.dupe(u8, buffer[0..len]);
 }
 
 /// Reads a whole file. Caller owns the returned memory.
@@ -158,11 +184,6 @@ test "readFileAlloc accepts a file of exactly the limit and refuses a longer one
     defer allocator.free(content);
     try std.testing.expectEqualStrings("four", content);
     try std.testing.expectError(error.FileTooBig, readFileAlloc(allocator, path, 3));
-}
-
-test "checkExists tells a present file from a missing one" {
-    try checkExists("build.zig");
-    try std.testing.expectError(error.FileNotFound, checkExists("no-such-file"));
 }
 
 test "timestamp is in seconds" {

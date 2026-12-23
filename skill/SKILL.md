@@ -23,7 +23,23 @@ If Chronicle is not found, fall back to raw git commands (see Fallback section).
 
 ### Step 1: Style Detection
 
-Before generating, read the existing CHANGELOG.md to detect its style:
+First check where CHANGELOG.md leads. A repository's author can commit it as a link to a file of the user's somewhere else, such as a shell start-up file, and an edit would change that file:
+
+```bash
+if [ -L CHANGELOG.md ]; then
+  top=$(realpath "$(git rev-parse --show-toplevel)" 2>/dev/null)
+  case "$(realpath CHANGELOG.md 2>/dev/null)" in
+    */.git/*) echo "LINK_OUTSIDE" ;;
+    "${top:-NONE}"/*) echo "LINK_INSIDE" ;;
+    *) echo "LINK_OUTSIDE" ;;
+  esac
+fi
+```
+
+- No output, or `LINK_INSIDE`: go on.
+- `LINK_OUTSIDE`: do not read CHANGELOG.md and do not write it, with any tool. Tell the user it is a link that leads outside the repository, or to nothing. Skip style detection, use the default style, and in Step 7 show the finished entry instead of writing it. Remove or replace the link only if the user asks.
+
+Then read the existing CHANGELOG.md to detect its style:
 
 ```bash
 head -100 CHANGELOG.md 2>/dev/null || echo "NO_CHANGELOG"
@@ -232,7 +248,7 @@ Do you approve this changelog entry?
 
 ### Step 7: Write Output
 
-After user approval, write the changelog entry to file.
+After user approval, write the changelog entry to file. Run the link check from Step 1 again first: on `LINK_OUTSIDE`, show the entry and write nothing.
 
 **Determine Output Method:**
 
