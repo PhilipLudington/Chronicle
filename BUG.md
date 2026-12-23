@@ -327,6 +327,8 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 8aa57170 (gaps 4, Philip 2)
+
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** commit filter — `src/changelog.zig` `containsAnyPattern`
@@ -335,6 +337,15 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 body, so `[skip changelog]` at the end of a long body does nothing. It also turns the text into small
 letters but not the pattern, so an `exclude_patterns` entry with a capital letter never matches. The
 file `chronicle init` writes calls the match "case-insensitive".
+
+**Where each pattern looks:** `wip`, `fixup`, `squash` and `typo` search the subject line only.
+`[skip changelog]`, `[skip ci]` and the `exclude_patterns` entries search the whole message
+(Philip, 2026-12-23)
+
+**An empty entry in `exclude_patterns`:** ignored; the other entries still work (Philip, 2026-12-23)
+
+**The type and scope of a subject:** not searched, as today, so `feat(wip): …` stays listed
+(code: `src/filter.zig:142`, `src/parser.zig:103`)
 
 **Letters other than A to Z:** matched as written, as today; every other match here that ignores letter
 case does the same (code: `src/filter.zig:173`, `src/changelog.zig:547`)
