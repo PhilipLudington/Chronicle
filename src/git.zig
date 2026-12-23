@@ -276,12 +276,15 @@ pub const Git = struct {
         const commit_ref = try std.fmt.allocPrint(self.allocator, "{s}^{{commit}}", .{ref});
         defer self.allocator.free(commit_ref);
 
-        const output = self.runOnRevision(&.{ "show", "-s", commit_format }, commit_ref) catch |err| {
-            // Git says "unknown revision" for a commit that is missing from a damaged repository too.
-            if (err == error.RefNotFound and try self.refExists(ref) and !try self.isFileOrTree(ref)) {
-                return GitError.CommandFailed;
-            }
-            return err;
+        const output = self.runOnRevision(&.{ "show", "-s", commit_format }, commit_ref) catch |err| switch (err) {
+            // Which of the two it is depends on git's message, which can be translated, so ask what is there.
+            error.CommandFailed, error.RefNotFound => {
+                if (try self.isFileOrTree(ref)) return GitError.RefNotFound;
+                // A ref whose commit is missing from a damaged repository.
+                if (try self.refExists(ref)) return GitError.CommandFailed;
+                return err;
+            },
+            else => return err,
         };
         defer self.allocator.free(output);
 
