@@ -319,3 +319,32 @@ asks `src/output_path.zig` to follow the path one link at a time, and returns
 only when nothing has that name. `skill/SKILL.md` checks the link before it reads or writes the file.
 
 **Test:** `src/main_test.zig`
+
+---
+
+## [ ] Bug CH-7S32: Exclude patterns miss text past 256 characters, and patterns with capital letters
+
+**Status:** Open
+
+**Deferred:** after the next release — a commit is listed that should be left out; nothing is lost
+
+**System:** commit filter — `src/changelog.zig` `containsAnyPattern`
+
+**Description:** `containsAnyPattern` looks at the first 256 bytes of a commit's description, and of its
+body, so `[skip changelog]` at the end of a long body does nothing. It also turns the text into small
+letters but not the pattern, so an `exclude_patterns` entry with a capital letter never matches. The
+file `chronicle init` writes calls the match "case-insensitive".
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: long body` with a body of 300 characters that ends in
+   `[skip changelog]`, and commit `feat: capital Zebra pattern`.
+2. Write `chronicle.toml` with `[filter]` and `exclude_patterns = ["Zebra"]`.
+3. Run `chronicle preview`.
+
+**Expected:** Neither commit is listed.
+
+**Actual:** Both are listed (checked 2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on fix/bug-ch-3bkz-full-dates, 2026-12-23, by running the steps above.
