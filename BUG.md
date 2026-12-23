@@ -106,9 +106,9 @@ lists start from `.empty`, which both versions accept. `zig build test` now also
 
 ---
 
-## [ ] Bug CH-3BKZ: `generate --full` prints garbage dates in a Debug build
+## [x] Bug CH-3BKZ: `generate --full` prints garbage dates in a Debug build
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 ce66dc43 (gaps 3, Philip 0)
 
@@ -148,6 +148,12 @@ the 0.15.2 build of `main` at ce46359 does the same).
 
 **Found by:** the Builder on fix/bug-ch-v35u-zig-0-16, 2026-12-23, comparing the old and new builds'
 output.
+
+**Fix:** `runFullGenerate` in `src/main.zig` keeps the tag's commit until the changelog entry has copied
+its date. `runPreview` prints its three sections through `writePreviewSection`, which needs no buffer.
+`containsAnyPattern` in `src/changelog.zig` keeps its buffer for the whole function.
+
+**Test:** `src/main_test.zig`. The date test is red without the fix only in Debug and ReleaseSafe builds
 
 ---
 

@@ -23,6 +23,9 @@ pub const std_options: std.Options = .{
 /// Where `generate` writes when `--output` is not given.
 const default_output_path = "CHANGELOG.md";
 
+/// Stands in a version's heading when its date is not known.
+const unknown_date = "YYYY-MM-DD";
+
 const Command = enum {
     generate,
     init,
@@ -326,7 +329,7 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
         year_day.year,
         @intFromEnum(month_day.month),
         month_day.day_index + 1,
-    }) catch "YYYY-MM-DD";
+    }) catch unknown_date;
 
     // Create changelog entry
     var entry = try changelog.ChangelogEntry.init(allocator, version, date);
@@ -521,25 +524,16 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
         const filtered_commits = try commit_filter.filterCommitsWithStats(allocator, parsed_commits, &stats);
         defer allocator.free(filtered_commits);
 
-        // Get tag date from the tag's commit
-        const tag_date = blk: {
-            const tag_commit = git_repo.showCommit(tag) catch |err| switch (err) {
-                // A tag can name a file, which has no date.
-                error.RefNotFound, error.ParseError => break :blk "YYYY-MM-DD",
-                else => return err,
-            };
-            defer {
-                var tc = tag_commit;
-                tc.deinit(allocator);
-            }
-            // Extract just the date part (YYYY-MM-DD) from ISO format
-            if (tag_commit.date.len >= 10) {
-                break :blk tag_commit.date[0..10];
-            }
-            break :blk "YYYY-MM-DD";
+        // The tag's commit holds the date, so it lives until the entry has copied it.
+        var tag_commit: ?git.RawCommit = git_repo.showCommit(tag) catch |err| switch (err) {
+            // A tag can name a file, which has no date.
+            error.RefNotFound, error.ParseError => null,
+            else => return err,
         };
+        defer if (tag_commit) |*commit| commit.deinit(allocator);
 
         // Create changelog entry for this version
+        const tag_date = if (tag_commit) |commit| dateOnly(commit.date) else unknown_date;
         var entry = try changelog.ChangelogEntry.init(allocator, tag, tag_date);
         defer entry.deinit();
 
@@ -572,6 +566,11 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
             try stderr.writeAll(msg);
         }
     }
+}
+
+/// Returns the date part (YYYY-MM-DD) of an ISO 8601 time. Valid as long as `iso_time` is.
+fn dateOnly(iso_time: []const u8) []const u8 {
+    return if (iso_time.len >= unknown_date.len) iso_time[0..unknown_date.len] else unknown_date;
 }
 
 /// Returns the file `generate` writes. Every changelog write takes its path from here: a link in the
@@ -857,63 +856,34 @@ fn runPreview(allocator: std.mem.Allocator, args: Args) !void {
         }
     }
 
-    var buf: [512]u8 = undefined;
-
-    // Print features
-    if (feat_commits.items.len > 0) {
-        try stdout.writeAll("### Added\n");
-        for (feat_commits.items) |commit| {
-            const line = std.fmt.bufPrint(&buf, "- {s}{s}\n", .{
-                if (commit.scope) |s| blk: {
-                    var scope_buf: [64]u8 = undefined;
-                    break :blk std.fmt.bufPrint(&scope_buf, "({s}) ", .{s}) catch "";
-                } else "",
-                commit.description,
-            }) catch "";
-            try stdout.writeAll(line);
-        }
-        try stdout.writeAll("\n");
-    }
-
-    // Print fixes
-    if (fix_commits.items.len > 0) {
-        try stdout.writeAll("### Fixed\n");
-        for (fix_commits.items) |commit| {
-            const line = std.fmt.bufPrint(&buf, "- {s}{s}\n", .{
-                if (commit.scope) |s| blk: {
-                    var scope_buf: [64]u8 = undefined;
-                    break :blk std.fmt.bufPrint(&scope_buf, "({s}) ", .{s}) catch "";
-                } else "",
-                commit.description,
-            }) catch "";
-            try stdout.writeAll(line);
-        }
-        try stdout.writeAll("\n");
-    }
-
-    // Print other
-    if (other_commits.items.len > 0) {
-        try stdout.writeAll("### Other\n");
-        for (other_commits.items) |commit| {
-            const line = std.fmt.bufPrint(&buf, "- {s}{s}\n", .{
-                if (commit.scope) |s| blk: {
-                    var scope_buf: [64]u8 = undefined;
-                    break :blk std.fmt.bufPrint(&scope_buf, "({s}) ", .{s}) catch "";
-                } else "",
-                commit.description,
-            }) catch "";
-            try stdout.writeAll(line);
-        }
-        try stdout.writeAll("\n");
-    }
+    try writePreviewSection(stdout, "Added", feat_commits.items);
+    try writePreviewSection(stdout, "Fixed", fix_commits.items);
+    try writePreviewSection(stdout, "Other", other_commits.items);
 
     // Summary
+    var buf: [128]u8 = undefined;
     const summary = std.fmt.bufPrint(&buf, "Total: {d} commits ({d} included, {d} excluded)\n", .{
         parsed_commits.len,
         stats.included,
         stats.totalExcluded(),
     }) catch "";
     try stdout.writeAll(summary);
+}
+
+/// Writes one section of the preview, or nothing when it has no commits.
+/// The text goes straight to the file: a buffer would limit how long a scope or description can be.
+fn writePreviewSection(file: compat.File, title: []const u8, commits: []const changelog.Commit) !void {
+    if (commits.len == 0) return;
+
+    for ([_][]const u8{ "### ", title, "\n" }) |part| try file.writeAll(part);
+    for (commits) |commit| {
+        try file.writeAll("- ");
+        if (commit.scope) |scope| {
+            for ([_][]const u8{ "(", scope, ") " }) |part| try file.writeAll(part);
+        }
+        for ([_][]const u8{ commit.description, "\n" }) |part| try file.writeAll(part);
+    }
+    try file.writeAll("\n");
 }
 
 fn printHelp() void {
