@@ -37,6 +37,7 @@ src/
 ├── grouper.zig        # Commit grouping by scope
 ├── highlights.zig     # Notable change detection
 ├── monorepo.zig       # Package filtering for monorepos
+├── output_path.zig    # Refuses output paths that a link leads outside the repository
 ├── github_api.zig     # GitHub PR description fetching
 └── format/
     ├── markdown.zig   # Keep-a-Changelog markdown output

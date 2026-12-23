@@ -70,6 +70,10 @@ pub fn build(b: *std.Build) void {
         "GIT_OBJECT_DIRECTORY",
     }) |name| test_run.removeEnvironmentVariable(name);
 
+    // Some tests run the built program in a repository of their own.
+    test_run.step.dependOn(b.getInstallStep());
+    test_run.setEnvironmentVariable("CHRONICLE", b.pathFromRoot(b.getInstallPath(.bin, exe.out_filename)));
+
     const test_step = b.step("test", "Run all tests");
     test_step.dependOn(&test_run.step);
 

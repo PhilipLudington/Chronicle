@@ -89,6 +89,9 @@ ADVANCED OPTIONS:
     --fetch-prs          Fetch PR descriptions from GitHub (requires gh CLI)
 ```
 
+`generate` does not write through a link in the repository that leads outside it, or into its `.git`
+folder. It stops with an error instead, whether the path is the default or comes from `--output`.
+
 ## Output Formats
 
 ### Markdown (default)

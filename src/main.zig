@@ -12,12 +12,16 @@ const json = @import("format/json.zig");
 const github = @import("format/github.zig");
 const highlights_mod = @import("highlights.zig");
 const github_api = @import("github_api.zig");
+const output_path_mod = @import("output_path.zig");
 
 const log = std.log.scoped(.chronicle);
 
 pub const std_options: std.Options = .{
     .log_level = if (build_config.enable_logging) .debug else .info,
 };
+
+/// Where `generate` writes when `--output` is not given.
+const default_output_path = "CHANGELOG.md";
 
 const Command = enum {
     generate,
@@ -132,6 +136,9 @@ fn handleError(err: anyerror, args: Args) void {
             }
             break :blk "Error: File not found.";
         },
+        error.OutputOutsideRepository => std.fmt.bufPrint(&buf, "Error: {s} leads through a link to a file outside the repository, so nothing was written." ++
+            " Remove the link, or give the file's real path with --output.", .{args.output_path orelse default_output_path}) catch
+            "Error: The output path leads through a link to a file outside the repository, so nothing was written.",
         error.OutOfMemory => "Error: Out of memory.",
         error.ParseError => "Error: Failed to parse git output.",
         else => std.fmt.bufPrint(&buf, "Error: {s}", .{@errorName(err)}) catch "Error: Unknown error occurred.",
@@ -397,7 +404,7 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     if (args.dry_run) {
         try stdout.writeAll(output);
     } else {
-        const output_path = args.output_path orelse "CHANGELOG.md";
+        const output_path = try checkedOutputPath(allocator, &git_repo, args);
         try writeChangelog(allocator, output_path, output);
         if (!args.quiet) {
             var buf: [256]u8 = undefined;
@@ -549,7 +556,7 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
     if (args.dry_run) {
         try stdout.writeAll(full_output.items);
     } else {
-        const output_path = args.output_path orelse "CHANGELOG.md";
+        const output_path = try checkedOutputPath(allocator, &git_repo, args);
 
         // For full regeneration, we overwrite the entire file
         const file = try compat.createFile(output_path);
@@ -562,6 +569,18 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
             try stderr.writeAll(msg);
         }
     }
+}
+
+/// Returns the file `generate` writes. Every changelog write takes its path from here: a link in the
+/// repository could lead the write to any file of the user's, and then this returns
+/// `error.OutputOutsideRepository`.
+fn checkedOutputPath(allocator: std.mem.Allocator, git_repo: *const git.Git, args: Args) ![]const u8 {
+    const path = args.output_path orelse default_output_path;
+    const work_tree = try git_repo.getWorkTree() orelse return path;
+    defer allocator.free(work_tree);
+
+    if (try output_path_mod.leavesRepository(allocator, path, work_tree)) return error.OutputOutsideRepository;
+    return path;
 }
 
 pub fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_content: []const u8) !void {
@@ -606,17 +625,13 @@ fn findInsertPosition(content: []const u8) usize {
 }
 
 fn runInit() !void {
-    const stderr = compat.File.stderr();
-
-    // Check if chronicle.toml already exists
-    if (compat.checkExists("chronicle.toml")) {
-        try stderr.writeAll("chronicle.toml already exists. Use --force to overwrite.\n");
+    // Creating the file is also the check that none exists: looking first would follow a link.
+    const file = compat.createNewFile("chronicle.toml") catch |err| {
+        if (err != error.PathAlreadyExists) return err;
+        try compat.File.stderr().writeAll("chronicle.toml already exists, so nothing was written.\n");
         return;
-    } else |err| {
-        if (err != error.FileNotFound) {
-            return err;
-        }
-    }
+    };
+    defer file.close();
 
     // Write default configuration
     const default_config =
@@ -679,8 +694,6 @@ fn runInit() !void {
         \\
     ;
 
-    const file = try compat.createFile("chronicle.toml");
-    defer file.close();
     try file.writeAll(default_config);
 
     const stdout = compat.File.stdout();

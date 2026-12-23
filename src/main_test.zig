@@ -4,6 +4,7 @@ const std = @import("std");
 const testing = std.testing;
 
 const main = @import("main.zig");
+const compat = @import("compat.zig");
 const config = @import("config.zig");
 const git = @import("git.zig");
 
@@ -34,7 +35,8 @@ test "GitHubAPI compiles its gh calls" {
     _ = &GitHubAPI.getPRsForCommits;
 }
 
-/// A git repository in a temporary folder, for one test.
+/// A git repository for one test: the folder `repo` in a temporary folder.
+/// A test's files outside the repository go beside `repo`, so they are removed with it.
 const TempRepo = struct {
     tmp: testing.TmpDir,
     path_buffer: [64]u8,
@@ -43,9 +45,11 @@ const TempRepo = struct {
     fn init() !TempRepo {
         var self = TempRepo{ .tmp = testing.tmpDir(.{}), .path_buffer = undefined, .path_len = 0 };
         errdefer self.tmp.cleanup();
-        self.path_len = (try std.fmt.bufPrint(&self.path_buffer, ".zig-cache/tmp/{s}", .{self.tmp.sub_path})).len;
+        self.path_len = (try std.fmt.bufPrint(&self.path_buffer, ".zig-cache/tmp/{s}/repo", .{self.tmp.sub_path})).len;
 
-        try self.run(&.{ "init", "--quiet" });
+        var parent = try git.Git.initWithPath(testing.allocator, std.fs.path.dirname(self.path()).?);
+        defer parent.deinit();
+        testing.allocator.free(try parent.runCommand(&.{ "init", "--quiet", "repo" }));
         return self;
     }
 
@@ -77,6 +81,23 @@ const TempRepo = struct {
             "--allow-empty", "--no-verify",
             "-m",            message,
         });
+    }
+
+    /// Runs a shell script in the repository's folder, where `$CHRONICLE` is the built program.
+    /// Caller must deinit the result.
+    fn shell(self: *const TempRepo, script: []const u8) !compat.RunResult {
+        const line = try std.fmt.allocPrint(testing.allocator, "cd '{s}' || exit 99\n{s}", .{ self.path(), script });
+        defer testing.allocator.free(line);
+        return compat.run(testing.allocator, &.{ "sh", "-c", line }, 1024 * 1024);
+    }
+
+    /// Fails unless the script prints exactly `expected` and exits 0.
+    fn expectShell(self: *const TempRepo, expected: []const u8, script: []const u8) !void {
+        var result = try self.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("script: {s}\nstderr: {s}\n", .{ script, result.stderr });
+        try testing.expectEqualStrings(expected, result.stdout);
+        try testing.expectEqual(@as(?u8, 0), result.exit_code);
     }
 };
 
@@ -272,4 +293,134 @@ test "chronicle.toml links this project's changelog to its own repository" {
     try testing.expectEqualStrings(repository, loaded.repository.url.?);
     try testing.expectEqualStrings(repository ++ "/commit/", loaded.repository.commit_url_base.?);
     try testing.expectEqualStrings(repository ++ "/issues/", loaded.repository.issue_url_base.?);
+}
+
+/// A repository with `feat: first` tagged v1.0.0, and the file `outside.md` beside it.
+fn initLinkRepo() !TempRepo {
+    var temp = try TempRepo.init();
+    errdefer temp.deinit();
+    try temp.commit("feat: first");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    try temp.expectShell("", "echo original > ../outside.md");
+    return temp;
+}
+
+const generate_commands = [_][]const u8{ "generate", "generate --full" };
+
+test "generate refuses a path that a link in the repository leads outside" {
+    const cases = [_]struct { setup: []const u8, options: []const u8 = "", names: []const u8 = "CHANGELOG.md" }{
+        .{ .setup = "ln -s ../outside.md CHANGELOG.md" },
+        .{ .setup = "ln -s \"$(cd .. && pwd)/outside.md\" CHANGELOG.md" },
+        .{ .setup = "ln -s ../missing.md CHANGELOG.md" },
+        .{ .setup = "ln -s hop CHANGELOG.md; ln -s ../outside.md hop" },
+        .{ .setup = "ln -s .git/missing.md CHANGELOG.md" },
+        .{ .setup = "ln -s ../outside.md CHANGELOG.md", .options = "-o ./CHANGELOG.md", .names = "./CHANGELOG.md" },
+        .{ .setup = "ln -s ../outside.md CHANGELOG.md", .options = "-o \"$(pwd)/CHANGELOG.md\"" },
+        .{ .setup = "ln -s .. docs", .options = "-o docs/outside.md", .names = "docs/outside.md" },
+        // The user's own link, outside, leads to the repository's.
+        .{
+            .setup = "ln -s ../outside.md CHANGELOG.md; ln -s repo/CHANGELOG.md ../mine",
+            .options = "-o ../mine",
+            .names = "../mine",
+        },
+        // The repository's own folder, reached through a link outside it.
+        .{
+            .setup = "ln -s ../outside.md CHANGELOG.md; ln -s repo ../alias",
+            .options = "-o ../alias/CHANGELOG.md",
+            .names = "../alias/CHANGELOG.md",
+        },
+    };
+    for (cases) |case| for (generate_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        try temp.expectShell("", case.setup);
+
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" {s} --quiet {s}", .{ command, case.options });
+        defer testing.allocator.free(script);
+        var result = try temp.shell(script);
+        defer result.deinit(testing.allocator);
+        errdefer std.debug.print("setup: {s}\nscript: {s}\nstderr: {s}\n", .{ case.setup, script, result.stderr });
+
+        try temp.expectShell("original\n", "cat ../outside.md; ls .git/missing.md ../missing.md 2>/dev/null; true");
+        try testing.expectEqual(@as(?u8, 1), result.exit_code);
+        try testing.expect(std.mem.indexOf(u8, result.stderr, case.names) != null);
+        try testing.expect(std.mem.indexOf(u8, result.stderr, "outside the repository") != null);
+    };
+}
+
+test "generate writes through a link that stays in the repository" {
+    const setups = [_][]const u8{
+        "mkdir docs; echo '# Changelog' > docs/changes.md; ln -s docs/changes.md CHANGELOG.md",
+        "mkdir docs; ln -s docs/changes.md CHANGELOG.md",
+        "mkdir docs; ln -s \"$(pwd)/docs/changes.md\" CHANGELOG.md",
+    };
+    for (setups) |setup| for (generate_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        try temp.expectShell("", setup);
+
+        const script = try std.fmt.allocPrint(
+            testing.allocator,
+            "\"$CHRONICLE\" {s} --quiet && test -L CHANGELOG.md && grep -o '\\[v1.0.0\\]' docs/changes.md",
+            .{command},
+        );
+        defer testing.allocator.free(script);
+        try temp.expectShell("[v1.0.0]\n", script);
+    };
+}
+
+test "generate in a subfolder writes through a link to the repository's top folder" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    try temp.expectShell(
+        "[v1.0.0]\n",
+        \\mkdir package && cd package && ln -s ../CHANGELOG.md CHANGELOG.md
+        \\"$CHRONICLE" generate --quiet && grep -o '\[v1.0.0\]' ../CHANGELOG.md
+        ,
+    );
+}
+
+test "generate follows a link that is outside the repository" {
+    // Only `--full` can write to a pipe: the plain command reads the file first.
+    const scripts = [_][]const u8{
+        "\"$CHRONICLE\" generate --quiet -o ../mine && grep -o '\\[v1.0.0\\]' ../outside.md",
+        "\"$CHRONICLE\" generate --full --quiet -o ../mine && grep -o '\\[v1.0.0\\]' ../outside.md",
+        "\"$CHRONICLE\" generate --full --quiet -o /dev/stdout | grep -o '\\[v1.0.0\\]'",
+    };
+    for (scripts) |script| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        try temp.expectShell("", "ln -s outside.md ../mine");
+        try temp.expectShell("[v1.0.0]\n", script);
+    }
+}
+
+test "generate still writes in a bare repository" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    try temp.expectShell(
+        "[v1.0.0]\n",
+        \\git clone --quiet --bare . ../bare && cd ../bare
+        \\"$CHRONICLE" generate --quiet && grep -o '\[v1.0.0\]' CHANGELOG.md
+        ,
+    );
+}
+
+test "init creates chronicle.toml once, and never through a link" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell(
+        "Created chronicle.toml\n",
+        \\ln -s ../missing.toml chronicle.toml
+        \\"$CHRONICLE" init 2>&1 | grep -q 'already exists' || echo 'no refusal'
+        \\ls ../missing.toml 2>/dev/null
+        \\rm chronicle.toml
+        \\"$CHRONICLE" init
+        \\echo '# mine' >> chronicle.toml; cp chronicle.toml ../copy
+        \\"$CHRONICLE" init 2>&1 | grep -q 'already exists' || echo 'no refusal'
+        \\cmp chronicle.toml ../copy
+        \\"$CHRONICLE" init 2>&1 | grep -e '--force'
+        \\true
+        ,
+    );
 }
