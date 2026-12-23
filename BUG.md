@@ -404,3 +404,32 @@ separators between its fields, so a commit with no message loses its subject fie
 
 **Found by:** /qa-review on fix/bug-ch-3bkz-full-dates, 2026-12-23 — code-reviewer; verified by running
 the steps above.
+
+---
+
+## [ ] Bug CH-A556: A `fixup!` or `squash!` commit is listed when its subject has a type
+
+**Status:** Open
+
+**Deferred:** after the next release — a commit is listed that should be left out; nothing is lost
+
+**System:** commit filter — `src/filter.zig` `matchesExclusionPattern`, `src/parser.zig`
+`parseConventionalCommit`
+
+**Description:** `git commit --fixup` writes `fixup! ` before the subject of the commit it mends. When that
+subject has a type, as in `fixup! feat: add export`, the parser takes `fixup! feat` as the type, and the
+filter searches only the text after the colon. The commit is listed under "Other". `squash! …` and
+`wip: …` do the same.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `fixup! feat: add export`, `squash! fix: mend import` and
+   `wip: half a page`.
+2. Run `chronicle preview`.
+
+**Expected:** None of the three is listed.
+
+**Actual:** All three are listed under "Other" (checked 2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-7S32, 2026-12-23, by running the steps above.
