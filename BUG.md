@@ -141,6 +141,8 @@ output.
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 e6e9cd84 (gaps 5, Philip 0)
+
 **System:** git errors — `src/git.zig` `getTags`, `src/main.zig` `runCommand`
 
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
@@ -149,6 +151,21 @@ output.
 including when git is not installed. `runCommand` (`src/main.zig:98`, `104`) then ignores the
 `NoTagsFound` or `NoVersion` error that follows, so the program exits 0 having done nothing. A script or
 CI job reads that as success.
+
+**Plain `generate`:** fixed as `--full` is; `getLatestTag` has the same defect
+(rule: this entry's title and its `NoVersion`; code: `src/git.zig:172`, `src/main.zig:108`)
+
+**Git that starts and then fails:** an error too, as when it refuses a folder another user owns, because
+the defect is "every `CommandFailed`" (rule: this entry's Description)
+
+**A repository with no tags:** unchanged. `generate` says so and exits 0, because git ran and answered,
+and the defect is "when git cannot be run" (rule: this entry's title; code: `src/main.zig:102`, `108`)
+
+**Messages:** the two that exist, "Git not found…" when git cannot be started and "Git command failed…"
+when it starts and fails (code: `src/main.zig:131`, `132`)
+
+**`preview`, `lint` and `generate --version-tag`:** they stop at the first git call that fails, so no
+"no tags found" line comes before the error (rule: this entry's Expected; code: `src/git.zig:172`, `199`)
 
 **Steps to reproduce:**
 1. In a repository with a tag, run `PATH=/nonexist <path to>/chronicle generate --full`.
