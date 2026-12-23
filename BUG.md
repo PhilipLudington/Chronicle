@@ -504,6 +504,21 @@ with `fixup! ` or `squash! `, and `matchesExclusionPattern` in `src/filter.zig` 
 count to the changelog entry. The JSON formatter prints the entry's count, which stays 0. DESIGN.md's
 example also has an `excluded_breakdown`, which the JSON does not print.
 
+**One count:** the JSON prints the numbers the filter counted, the same ones the terminal line prints, and
+the entry's own second count goes away (builder's choice). So the two agree for every reason a commit is
+left out, and when every commit is. The filter gives each commit one reason, so a commit is counted once,
+a merge commit included (code: `src/filter.zig` `shouldInclude`)
+
+**Other outputs:** `preview` already prints the filter's count, and the Markdown and GitHub formats print
+none (code: `src/main.zig` `runPreview`)
+
+**`total`:** not printed. Only `skill/SKILL.md` shows it, and its two examples drop it
+(rule: DESIGN.md § Output Formats; README.md § JSON)
+
+**Open question 1:** whether the JSON also prints `excluded_breakdown`, and if so whether it counts the
+left-out commits by type or by reason. DESIGN.md and one `skill/SKILL.md` example show it, README.md and the
+other example do not, and no document says where a merge commit, a skip marker, a pattern or a scope counts.
+
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one`, `chore: two` and `docs: three`, and tag the last commit.
 2. Run `chronicle generate --dry-run --format json`.
@@ -517,3 +532,54 @@ example also has an `excluded_breakdown`, which the JSON does not print.
 
 **Found by:** /qa-review on plan-review/bug-ch-7s32, 2026-12-23 — code-reviewer; verified by running
 the steps above.
+
+---
+
+## [ ] Bug CH-TTJS: `generate --full` ignores `--format` and always prints Markdown
+
+**Status:** Open
+
+**Deferred:** after the next release — the Markdown it prints is right, and one version at a time works
+
+**System:** full changelog — `src/main.zig` `runFullGenerate`
+
+**Description:** `runFullGenerate` calls the Markdown formatter whatever `--format` says, and prints no
+warning. DESIGN.md § 2 "Run Chronicle CLI" tells the skill to run `--format json` together with `--full`.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one` and tag it `v1.0.0`.
+2. Run `chronicle generate --full --dry-run --format json`.
+
+**Expected:** JSON, as `--format json` asks.
+
+**Actual:** A Markdown changelog that starts with `# Changelog` (checked 2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-9EBH: `--package` and `--all-packages` do nothing
+
+**Status:** Open
+
+**Deferred:** after the next release — a missing feature; output without these options is right
+
+**System:** monorepo filtering — `src/main.zig` argument parsing, `src/monorepo.zig`
+
+**Description:** `src/main.zig` reads both options into `args.package` and `args.all_packages`, and nothing
+uses them. No command calls `src/monorepo.zig`'s filtering. README.md § Monorepo Support says `--package`
+filters commits to one package.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core): one` and `feat(cli): two`, and tag the last commit.
+2. Run `chronicle generate --dry-run --package core`.
+
+**Expected:** Only the `core` commit is listed.
+
+**Actual:** Both commits are listed.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
