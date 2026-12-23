@@ -327,7 +327,7 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 
 **Status:** Open
 
-**Deferred:** after the next release — a commit is listed that should be left out; nothing is lost
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** commit filter — `src/changelog.zig` `containsAnyPattern`
 
@@ -335,6 +335,13 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 body, so `[skip changelog]` at the end of a long body does nothing. It also turns the text into small
 letters but not the pattern, so an `exclude_patterns` entry with a capital letter never matches. The
 file `chronicle init` writes calls the match "case-insensitive".
+
+**Letters other than A to Z:** matched as written, as today; every other match here that ignores letter
+case does the same (code: `src/filter.zig:173`, `src/changelog.zig:547`)
+
+**The same fault in two more places:** `containsMajorFeatureKeyword` (`src/highlights.zig:137`) and
+`findKeywordMatch` (`src/grouper.zig:181`) cut the text at 512 bytes and do not lower the keyword. They
+are fixed here through one shared matcher. No setting reaches either of them today (builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: long body` with a body of 300 characters that ends in
@@ -356,8 +363,7 @@ file `chronicle init` writes calls the match "case-insensitive".
 
 **Status:** Open
 
-**Deferred:** after the next release — it needs a commit made with `--allow-empty-message`; the program
-stops with an error and writes nothing
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** git log parsing — `src/git.zig` `parseCommits`, `parseCommitRecord`
 
