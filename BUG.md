@@ -29,3 +29,33 @@ scratchpad, 2026-12-23 (`readme-clone-address`).
 enters `Chronicle`, the folder that clone makes.
 
 **Test:** none — documentation only; checked by running the two README lines in an empty folder.
+
+---
+
+## [ ] Bug CH-FHGG: Chronicle's own changelog links every commit to a placeholder address
+
+**Status:** Open
+
+**Deferred:** after the next release — it affects only this repository's own changelog, and no
+release is tagged yet
+
+**System:** repository config — `chronicle.toml` `[repository] url`
+
+**Description:** `chronicle.toml` line 6 still holds the placeholder
+`https://github.com/user/chronicle`, so the commit and issue links in this repository's generated
+changelog point at a repository that does not exist. Set it to
+`https://github.com/PhilipLudington/Chronicle`.
+
+**Steps to reproduce:**
+1. In a scratch clone, tag two commits: `git tag v0.0.1 HEAD~2`, then `git tag v0.0.2`.
+2. Run `chronicle generate --dry-run`.
+
+**Expected:** Commit links open the commit in `https://github.com/PhilipLudington/Chronicle`.
+
+**Actual:** Commit links go to `https://github.com/user/chronicle/commit/…`, and that repository
+returns 404 (checked 2026-12-23).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop; verified
+by running the steps above.
