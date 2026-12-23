@@ -1,9 +1,11 @@
 # Chronicle Bugs
 <!-- format: bug 1 -->
 
-## [ ] Bug CH-9V3R: README install steps clone a placeholder address that does not exist
+## [x] Bug CH-9V3R: README install steps clone a placeholder address that does not exist
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 cd3f1072 (gaps 0, Philip 0)
 
 **System:** README install steps — `README.md` § Installation, Build from source
 
@@ -22,3 +24,8 @@ scratchpad, 2026-12-23 (`readme-clone-address`).
 **Actual:** The clone fails; the address returns 404 (checked 2026-12-23).
 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Fix:** `README.md:24` clones `https://github.com/PhilipLudington/Chronicle.git` and `README.md:25`
+enters `Chronicle`, the folder that clone makes.
+
+**Test:** none — documentation only; checked by running the two README lines in an empty folder.

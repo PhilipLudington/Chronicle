@@ -21,8 +21,8 @@ A changelog generator for projects using [Conventional Commits](https://www.conv
 Requires [Zig 0.15+](https://ziglang.org/download/):
 
 ```bash
-git clone https://github.com/your-username/chronicle.git
-cd chronicle
+git clone https://github.com/PhilipLudington/Chronicle.git
+cd Chronicle
 zig build -Doptimize=ReleaseFast
 # Binary is at ./zig-out/bin/chronicle
 ```
