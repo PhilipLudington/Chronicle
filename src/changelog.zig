@@ -543,14 +543,8 @@ pub fn splitLines(allocator: Allocator, text: []const u8) ![]const []const u8 {
 
 /// Checks if a string contains any of the given patterns (case-insensitive).
 pub fn containsAnyPattern(text: []const u8, patterns: []const []const u8) bool {
-    const lower = blk: {
-        var buf: [256]u8 = undefined;
-        const len = @min(text.len, buf.len);
-        for (text[0..len], 0..) |c, i| {
-            buf[i] = std.ascii.toLower(c);
-        }
-        break :blk buf[0..len];
-    };
+    var lower_buf: [256]u8 = undefined;
+    const lower = std.ascii.lowerString(&lower_buf, text[0..@min(text.len, lower_buf.len)]);
 
     for (patterns) |pattern| {
         if (std.mem.indexOf(u8, lower, pattern) != null) {
