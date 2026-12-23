@@ -8,6 +8,12 @@ const log = std.log.scoped(.git);
 /// Longest output of one git command that is accepted.
 const max_output_bytes = 10 * 1024 * 1024;
 
+/// How git prints one commit: hash, short hash, author, date, subject and body, each ended by a NUL.
+/// Any of them can be empty, so only their count tells where a commit ends. None can hold a NUL: git
+/// cuts a commit's text at the first one.
+const commit_format = "--format=%H%x00%h%x00%an%x00%aI%x00%s%x00%b%x00";
+const commit_field_count = 6;
+
 /// Errors that can occur during git operations.
 pub const GitError = error{
     /// Git started and then failed, or could not be started for a reason other than `GitNotFound`.
@@ -248,12 +254,6 @@ pub const Git = struct {
     /// If from is null, gets all commits up to `to`.
     /// Caller owns the returned slice and its contents.
     pub fn getCommits(self: *const Self, from: ?[]const u8, to: []const u8) ![]RawCommit {
-        const format = comptime blk: {
-            // Format: hash, short_hash, author, date, subject separated by \x00
-            // Body follows after \x00\x00
-            break :blk "%H%x00%h%x00%an%x00%aI%x00%s%x00%b%x00%x00";
-        };
-
         var range_buf: [512]u8 = undefined;
         const range = if (from) |f|
             std.fmt.bufPrint(&range_buf, "{s}..{s}", .{ f, to }) catch return GitError.ParseError
@@ -262,7 +262,7 @@ pub const Git = struct {
 
         const output = try self.runOnRevision(&.{
             "log",
-            "--format=" ++ format,
+            commit_format,
         }, range);
         defer self.allocator.free(output);
 
@@ -270,18 +270,21 @@ pub const Git = struct {
     }
 
     /// Gets the full details of a single commit.
-    /// Returns `error.RefNotFound` when git prints no commit, as for a tag on an empty file.
+    /// Returns `error.RefNotFound` when the ref does not exist or names no commit, as a tag on a file.
     pub fn showCommit(self: *const Self, ref: []const u8) !RawCommit {
-        const format = comptime "%H%x00%h%x00%an%x00%aI%x00%s%x00%b";
+        // Without `^{commit}`, git prints a tagged file whole, and the text of an annotated tag.
+        const commit_ref = try std.fmt.allocPrint(self.allocator, "{s}^{{commit}}", .{ref});
+        defer self.allocator.free(commit_ref);
 
-        const output = self.runOnRevision(&.{
-            "show",
-            "-s",
-            "--format=" ++ format,
-        }, ref) catch |err| {
-            // Git prints a tagged file whole, and a long one is more than `execute` reads.
-            if (err == error.CommandFailed and try self.isFileOrTree(ref)) return GitError.RefNotFound;
-            return err;
+        const output = self.runOnRevision(&.{ "show", "-s", commit_format }, commit_ref) catch |err| switch (err) {
+            // Which of the two it is depends on git's message, which can be translated, so ask what is there.
+            error.CommandFailed, error.RefNotFound => {
+                if (try self.isFileOrTree(ref)) return GitError.RefNotFound;
+                // A ref whose commit is missing from a damaged repository.
+                if (try self.refExists(ref)) return GitError.CommandFailed;
+                return err;
+            },
+            else => return err,
         };
         defer self.allocator.free(output);
 
@@ -373,7 +376,7 @@ fn parseLines(allocator: Allocator, output: []const u8) ![][]const u8 {
     return lines.toOwnedSlice(allocator);
 }
 
-/// Parses git log output with custom format into commits.
+/// Parses what git prints for `commit_format`: one record for each commit, each ended by a newline.
 fn parseCommits(allocator: Allocator, output: []const u8) ![]RawCommit {
     var commits = std.ArrayListUnmanaged(RawCommit).empty;
     errdefer {
@@ -383,21 +386,24 @@ fn parseCommits(allocator: Allocator, output: []const u8) ![]RawCommit {
         commits.deinit(allocator);
     }
 
-    // Split by double null (record separator)
-    var records = std.mem.splitSequence(u8, output, "\x00\x00");
-    while (records.next()) |record| {
-        // Trim whitespace and null bytes (trailing nulls can occur after last record)
-        const trimmed = std.mem.trim(u8, record, " \t\n\r\x00");
-        if (trimmed.len == 0) continue;
+    var rest = output;
+    while (rest.len > 0) {
+        var record_len: usize = 0;
+        for (0..commit_field_count) |_| {
+            const field_end = std.mem.indexOfScalarPos(u8, rest, record_len, '\x00') orelse return GitError.ParseError;
+            record_len = field_end + 1;
+        }
+        if (record_len == rest.len or rest[record_len] != '\n') return GitError.ParseError;
 
-        const commit = try parseCommitRecord(allocator, trimmed);
-        try commits.append(allocator, commit);
+        try commits.ensureUnusedCapacity(allocator, 1);
+        commits.appendAssumeCapacity(try parseCommitRecord(allocator, rest[0 .. record_len - 1]));
+        rest = rest[record_len + 1 ..];
     }
 
     return commits.toOwnedSlice(allocator);
 }
 
-/// Parses a single commit record.
+/// Parses a single commit record, without the NUL that ends its last field.
 fn parseCommitRecord(allocator: Allocator, record: []const u8) !RawCommit {
     var parts = std.mem.splitScalar(u8, record, '\x00');
 

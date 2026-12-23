@@ -527,7 +527,7 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
         // The tag's commit holds the date, so it lives until the entry has copied it.
         var tag_commit: ?git.RawCommit = git_repo.showCommit(tag) catch |err| switch (err) {
             // A tag can name a file, which has no date.
-            error.RefNotFound, error.ParseError => null,
+            error.RefNotFound => null,
             else => return err,
         };
         defer if (tag_commit) |*commit| commit.deinit(allocator);
@@ -881,7 +881,7 @@ fn writePreviewSection(file: compat.File, title: []const u8, commits: []const ch
         if (commit.scope) |scope| {
             for ([_][]const u8{ "(", scope, ") " }) |part| try file.writeAll(part);
         }
-        for ([_][]const u8{ commit.description, "\n" }) |part| try file.writeAll(part);
+        for ([_][]const u8{ commit.displayDescription(), "\n" }) |part| try file.writeAll(part);
     }
     try file.writeAll("\n");
 }

@@ -135,6 +135,8 @@ After getting the JSON data, scan for vague commit descriptions that need enhanc
 - Generic verbs only: "fix bug", "update code", "refactor", "cleanup"
 - Placeholder-like: "WIP", "temp fix", "misc changes"
 - No specifics: "fix issue", "address feedback", "code review changes"
+- No message at all: Chronicle lists such a commit under "Other" as `(no message)`. Suggest words from its
+  diff. If the diff is empty, keep the entry as `(no message)`; do not drop it.
 
 For each vague commit, read the diff to extract context:
 
@@ -382,6 +384,9 @@ For each commit, apply this regex to the subject line:
 | deprecate | Deprecated |
 | remove | Removed |
 | security | Security |
+
+**A commit with an empty subject** has no message. List it under "Other" with the description
+`(no message)`, as Chronicle does. Do not exclude it.
 
 **Filter out (exclude from changelog):**
 - `chore:` commits

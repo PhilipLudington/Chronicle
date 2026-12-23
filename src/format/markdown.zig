@@ -185,7 +185,7 @@ pub const MarkdownFormatter = struct {
             if (highlight.summary) |summary| {
                 try output.appendSlice(self.allocator, summary);
             } else if (highlight.commit) |commit| {
-                try output.appendSlice(self.allocator, commit.description);
+                try output.appendSlice(self.allocator, commit.displayDescription());
             }
 
             try output.appendSlice(self.allocator, "\n");
@@ -210,7 +210,7 @@ pub const MarkdownFormatter = struct {
         }
 
         // Description with linked issues
-        try self.appendDescriptionWithLinks(output, commit.description);
+        try self.appendDescriptionWithLinks(output, commit.displayDescription());
 
         // Hash
         if (self.config.show_hashes) {

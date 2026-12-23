@@ -378,9 +378,11 @@ user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhe
 
 ---
 
-## [ ] Bug CH-5ABH: One commit with an empty message makes every command that reads it fail
+## [x] Bug CH-5ABH: One commit with an empty message makes every command that reads it fail
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-23 37b3ae25 (gaps 3, Philip 1)
 
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
@@ -390,6 +392,28 @@ user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhe
 separators between its fields, so a commit with no message loses its subject field, and
 `parseCommitRecord` returns `ParseError`. The whole command then stops, whatever the other commits hold.
 `showCommit` uses the same parser.
+
+**What `preview` and `generate` show for it:** the commit is listed under "Other" with the words
+`(no message)` and its hash, in every format and in `generate --full` (Philip, 2026-12-23)
+
+**Its hash:** shown where that output shows hashes: not in `preview`, and not when `show_hashes` is off
+(code: `src/main.zig` `writePreviewSection`, `src/format/markdown.zig` `appendCommit`)
+
+**Exclude patterns:** match the commit's own text, never the words Chronicle adds
+(rule: README.md § Configuration, "match in the description and the body")
+
+**How records are told apart:** by count. Every record is the same six fields, each ended by one NUL, so
+an empty field anywhere (author name, subject, body) is just an empty field. Git prints no NUL inside a
+field, so no commit text can be taken for a separator (builder's choice)
+
+**A tag on a commit with no message:** `generate --full` shows that commit's date
+(rule: Bug CH-3BKZ, **Expected**). A tag on a file or a tree keeps the placeholder date, a small file
+with NUL bytes in it included, which today is read as a commit; a git that fails is still an error
+(code: `src/main.zig` `runFullGenerate`; rule: README.md § Usage)
+
+**`lint`:** counts the commit as invalid, and prints its line in the usual form with nothing between the
+parentheses: `INVALID: 5168b31 ()` (code: `src/parser.zig` "parseConventionalCommit returns null for
+invalid format", `src/main.zig` `runLint`)
 
 **Steps to reproduce:**
 1. In a scratch repository with one tagged commit, run
@@ -405,6 +429,14 @@ separators between its fields, so a commit with no message loses its subject fie
 
 **Found by:** /qa-review on fix/bug-ch-3bkz-full-dates, 2026-12-23 — code-reviewer; verified by running
 the steps above.
+
+**Fix:** `parseCommits` in `src/git.zig` finds the end of a record by counting its six fields, and
+`getCommits` and `showCommit` ask git for the same format. `showCommit` asks for the commit a tag names,
+so a tagged file is never read as one. `Commit.displayDescription` in `src/changelog.zig` holds the words
+`(no message)`, and `preview` and every format print from it. `DESIGN.md`, `README.md` and
+`skill/SKILL.md` say how such a commit is listed.
+
+**Test:** `src/main_test.zig`
 
 ---
 

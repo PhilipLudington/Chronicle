@@ -287,7 +287,7 @@ pub const JsonFormatter = struct {
         }
         try output.appendSlice(self.allocator, ",\n");
 
-        try self.appendString(output, "          \"description\": ", commit.description);
+        try self.appendString(output, "          \"description\": ", commit.displayDescription());
         try output.appendSlice(self.allocator, ",\n");
         try self.appendString(output, "          \"author\": ", commit.author);
         try output.appendSlice(self.allocator, ",\n");
@@ -342,7 +342,7 @@ pub const JsonFormatter = struct {
         try output.appendSlice(self.allocator, ",\n");
 
         try output.appendSlice(self.allocator, indent);
-        try self.appendString(output, "  \"description\": ", commit.description);
+        try self.appendString(output, "  \"description\": ", commit.displayDescription());
         try output.appendSlice(self.allocator, ",\n");
 
         try output.appendSlice(self.allocator, indent);

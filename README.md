@@ -245,6 +245,9 @@ Chronicle expects commits to follow the [Conventional Commits](https://www.conve
 | `ci` | - | No |
 | `build` | - | No |
 
+A commit with any other type, or with none, is listed under Other. One with no message at all is listed
+there as `(no message)`.
+
 ### Examples
 
 ```bash
