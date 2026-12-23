@@ -227,7 +227,14 @@ pub const Git = struct {
 
     /// Checks if any tag is on a commit or before it. False when the commit does not exist.
     fn hasTagUpTo(self: *const Self, revision: []const u8) !bool {
-        if (!try self.refExists(revision)) return false;
+        if (!try self.refExists(revision)) {
+            // HEAD names no commit on a new branch, and on a damaged one, which git cannot name either.
+            if (std.mem.eql(u8, revision, "HEAD")) {
+                const branch = try self.getCurrentBranch() orelse return GitError.CommandFailed;
+                self.allocator.free(branch);
+            }
+            return false;
+        }
 
         // One argument with its option, so a revision named like an option cannot be read as one.
         const merged = try std.fmt.allocPrint(self.allocator, "--merged={s}", .{revision});
@@ -267,11 +274,15 @@ pub const Git = struct {
     pub fn showCommit(self: *const Self, ref: []const u8) !RawCommit {
         const format = comptime "%H%x00%h%x00%an%x00%aI%x00%s%x00%b";
 
-        const output = try self.runOnRevision(&.{
+        const output = self.runOnRevision(&.{
             "show",
             "-s",
             "--format=" ++ format,
-        }, ref);
+        }, ref) catch |err| {
+            // Git prints a tagged file whole, and a long one is more than `execute` reads.
+            if (err == error.CommandFailed and try self.isFileOrTree(ref)) return GitError.RefNotFound;
+            return err;
+        };
         defer self.allocator.free(output);
 
         var commits = try parseCommits(self.allocator, output);
@@ -286,6 +297,20 @@ pub const Git = struct {
 
         // Move ownership of first commit to caller
         return commits[0];
+    }
+
+    /// Checks if a ref names a file or a tree, as a tag can. False when git cannot say.
+    fn isFileOrTree(self: *const Self, ref: []const u8) !bool {
+        // `^{}` looks through an annotated tag to what it names.
+        const object = try std.fmt.allocPrint(self.allocator, "{s}^{{}}", .{ref});
+        defer self.allocator.free(object);
+        const output = self.runOnRevision(&.{ "cat-file", "-t" }, object) catch |err| {
+            return if (err == error.OutOfMemory) err else false;
+        };
+        defer self.allocator.free(output);
+
+        const object_type = std.mem.trim(u8, output, " \t\n\r");
+        return std.mem.eql(u8, object_type, "blob") or std.mem.eql(u8, object_type, "tree");
     }
 
     /// Gets the diff for a commit (patch format).
