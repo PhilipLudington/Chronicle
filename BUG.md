@@ -59,3 +59,31 @@ returns 404 (checked 2026-12-23).
 
 **Found by:** /qa-review on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop; verified
 by running the steps above.
+
+---
+
+## [ ] Bug CH-V35U: Chronicle does not build with Zig 0.16, though the README asks for 0.15 or newer
+
+**Status:** Open
+
+**Deferred:** after the next release — it builds with Zig 0.15.2, so there is a working toolchain
+
+**System:** build — `src/main.zig`, `build.zig`, `build.zig.zon`
+
+**Description:** `README.md` line 21 says "Requires Zig 0.15+", but the source does not compile with
+Zig 0.16.0. `src/main.zig:57` uses `std.heap.GeneralPurposeAllocator`, which 0.16 removed. The
+compiler stops there, so later errors may be hidden behind it. `zig build test` still passes on 0.16,
+because it does not compile that code, so the tests do not show the failure.
+
+**Steps to reproduce:**
+1. With Zig 0.16.0, run `zig build` in a fresh clone.
+
+**Expected:** The build succeeds on every version `README.md` says is supported.
+
+**Actual:** `src/main.zig:57:23: error: root source file struct 'heap' has no member named
+'GeneralPurposeAllocator'`. The same tree builds with Zig 0.15.2 (both checked 2026-12-23).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /ship-pr gates on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop;
+verified by building `main` at 060fb2e.
