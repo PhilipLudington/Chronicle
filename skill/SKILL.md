@@ -71,6 +71,11 @@ Check if the Chronicle CLI is installed:
 which chronicle >/dev/null 2>&1 && echo "found" || echo "not found"
 ```
 
+**Check each tag name before putting it in any command, with or without the CLI.** A repository's author
+chooses its tag names, and git allows names that a shell or git would obey. Quotes alone do not stop them.
+- Use a tag only when it matches `^[A-Za-z0-9_@][A-Za-z0-9._/+@-]*$`. Compare it by reading, not by a command.
+- Otherwise do not run any command with it. Show the user the name, and ask which tag to use instead.
+
 ### Step 3: Generate Changelog Data
 
 If Chronicle is found, use it to generate structured changelog data:
@@ -319,11 +324,11 @@ If no tags exist:
 
 ```bash
 # Get commits between tags (or from start if no previous tag)
-# Keep --end-of-options and the quotes: a tag can be named like an option, and git would obey it
+# Only with tags that pass the check in Step 2
 git log --format="%H|%h|%s|%b|%an|%aI" --end-of-options '<from_ref>..<to_ref>'
 
 # Example: commits since last tag to HEAD
-git log --format="%H|%h|%s|%b|%an|%aI" v1.0.0..HEAD
+git log --format="%H|%h|%s|%b|%an|%aI" --end-of-options 'v1.0.0..HEAD'
 
 # If no previous tag, get all commits:
 git log --format="%H|%h|%s|%b|%an|%aI"
@@ -437,7 +442,7 @@ Chronicle CLI not found. I'll use raw git commands instead.
 [Runs: git describe --tags --abbrev=0]
 Latest tag: v1.0.0
 
-[Runs: git log --format="%H|%h|%s|%b|%an|%aI" v1.0.0..HEAD]
+[Runs: git log --format="%H|%h|%s|%b|%an|%aI" --end-of-options 'v1.0.0..HEAD']
 Found 15 commits since v1.0.0
 
 Parsed commits:
@@ -785,12 +790,13 @@ Group commits by:
 4. **Related keywords**: Similar terms in descriptions
 
 ```bash
+# Only with tags that pass the check in Step 2
 # Find commits by scope
-git log --oneline v1.0.0..HEAD | grep -E '\([a-z]+\):' | \
+git log --oneline --end-of-options 'v1.0.0..HEAD' | grep -E '\([a-z]+\):' | \
   sed 's/.*(\([^)]*\)).*/\1/' | sort | uniq -c | sort -rn
 
 # Find commits by directory
-git log --name-only --oneline v1.0.0..HEAD | \
+git log --name-only --oneline --end-of-options 'v1.0.0..HEAD' | \
   grep -E '^src/' | cut -d/ -f2 | sort | uniq -c | sort -rn
 ```
 
