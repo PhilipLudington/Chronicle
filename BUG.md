@@ -165,9 +165,9 @@ CI job reads that as success.
 
 ---
 
-## [ ] Bug CH-K27K: A tag named like a git option makes `generate` overwrite a file outside the repository
+## [x] Bug CH-K27K: A tag named like a git option makes `generate` overwrite a file outside the repository
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 72075ec9 (gaps 2, Philip 0)
 
@@ -200,6 +200,13 @@ a ref that starts with `-`, closes the hole.
 
 **Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
 the steps above with a scratch path.
+
+**Fix:** every call in `src/git.zig` that takes a ref goes through `runOnRevision`, which puts
+`--end-of-options` before it. `showCommit` checks for an empty result before it reads one. The
+raw git fallback in `skill/SKILL.md` passes the option too. `README.md` now names git 2.30, the first
+release whose `git rev-parse` accepts it.
+
+**Test:** `src/main_test.zig`
 
 ---
 

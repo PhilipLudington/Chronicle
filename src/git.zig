@@ -118,6 +118,19 @@ pub const Git = struct {
         return result.stdout;
     }
 
+    /// Runs a git command on one revision or range, and returns stdout on success.
+    /// Every ref goes to git through here: a tag can be named like an option, and git would obey it
+    /// (`--output=<path>` overwrites that file). Caller owns the returned memory.
+    fn runOnRevision(self: *const Self, options: []const []const u8, revision: []const u8) ![]u8 {
+        const args = try std.mem.concat(self.allocator, []const u8, &.{
+            options,
+            &.{ "--end-of-options", revision },
+        });
+        defer self.allocator.free(args);
+
+        return self.runCommand(args);
+    }
+
     /// Gets all tags in the repository, sorted by version (newest first).
     /// Caller owns the returned slice and its contents.
     pub fn getTags(self: *const Self) ![][]const u8 {
@@ -166,12 +179,11 @@ pub const Git = struct {
             return GitError.ParseError;
         };
 
-        const output = self.runCommand(&.{
+        const output = self.runOnRevision(&.{
             "describe",
             "--tags",
             "--abbrev=0",
-            tag_ref,
-        }) catch |err| {
+        }, tag_ref) catch |err| {
             if (err == GitError.CommandFailed or err == GitError.RefNotFound) {
                 return null;
             }
@@ -201,68 +213,63 @@ pub const Git = struct {
         else
             to;
 
-        const output = try self.runCommand(&.{
+        const output = try self.runOnRevision(&.{
             "log",
             "--format=" ++ format,
-            range,
-        });
+        }, range);
         defer self.allocator.free(output);
 
         return parseCommits(self.allocator, output);
     }
 
     /// Gets the full details of a single commit.
+    /// Returns `error.RefNotFound` when git prints no commit, as for a tag on an empty file.
     pub fn showCommit(self: *const Self, ref: []const u8) !RawCommit {
         const format = comptime "%H%x00%h%x00%an%x00%aI%x00%s%x00%b";
 
-        const output = try self.runCommand(&.{
+        const output = try self.runOnRevision(&.{
             "show",
             "-s",
             "--format=" ++ format,
-            ref,
-        });
+        }, ref);
         defer self.allocator.free(output);
 
         var commits = try parseCommits(self.allocator, output);
-        defer {
-            for (commits[1..]) |*c| {
-                c.deinit(self.allocator);
-            }
-            self.allocator.free(commits);
-        }
+        defer self.allocator.free(commits);
 
         if (commits.len == 0) {
             return GitError.RefNotFound;
         }
+        for (commits[1..]) |*c| {
+            c.deinit(self.allocator);
+        }
 
         // Move ownership of first commit to caller
-        const result = commits[0];
-        return result;
+        return commits[0];
     }
 
     /// Gets the diff for a commit (patch format).
     /// Caller owns the returned memory.
     pub fn getCommitDiff(self: *const Self, ref: []const u8) ![]u8 {
-        return self.runCommand(&.{
+        return self.runOnRevision(&.{
             "show",
             "--patch",
             "--format=",
-            ref,
-        });
+        }, ref);
     }
 
     /// Checks if a ref exists.
     pub fn refExists(self: *const Self, ref: []const u8) !bool {
-        _ = self.runCommand(&.{
+        const output = self.runOnRevision(&.{
             "rev-parse",
             "--verify",
-            ref,
-        }) catch |err| {
+        }, ref) catch |err| {
             if (err == GitError.CommandFailed or err == GitError.RefNotFound) {
                 return false;
             }
             return err;
         };
+        self.allocator.free(output);
         return true;
     }
 

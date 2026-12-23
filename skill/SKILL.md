@@ -319,7 +319,8 @@ If no tags exist:
 
 ```bash
 # Get commits between tags (or from start if no previous tag)
-git log --format="%H|%h|%s|%b|%an|%aI" <from_ref>..<to_ref>
+# Keep --end-of-options and the quotes: a tag can be named like an option, and git would obey it
+git log --format="%H|%h|%s|%b|%an|%aI" --end-of-options '<from_ref>..<to_ref>'
 
 # Example: commits since last tag to HEAD
 git log --format="%H|%h|%s|%b|%an|%aI" v1.0.0..HEAD
