@@ -71,7 +71,7 @@ pub const MonorepoManager = struct {
             }
         }
 
-        var result = std.ArrayListUnmanaged([]const u8){};
+        var result = std.ArrayListUnmanaged([]const u8).empty;
         errdefer result.deinit(self.allocator);
 
         var iter = packages.keyIterator();
@@ -87,7 +87,7 @@ pub const MonorepoManager = struct {
     /// Returns a slice of commits (references to original commits, not cloned).
     /// Caller owns the returned slice array but not the commit data.
     pub fn filterByPackage(self: *const Self, commits: []const Commit, package: []const u8) ![]const Commit {
-        var filtered = std.ArrayListUnmanaged(Commit){};
+        var filtered = std.ArrayListUnmanaged(Commit).empty;
         errdefer filtered.deinit(self.allocator);
 
         for (commits) |commit| {
@@ -105,7 +105,7 @@ pub const MonorepoManager = struct {
     /// This returns commits that are "shared" across all packages.
     /// Returns a slice of commits (references to original commits, not cloned).
     pub fn filterSharedCommits(self: *const Self, commits: []const Commit) ![]const Commit {
-        var shared = std.ArrayListUnmanaged(Commit){};
+        var shared = std.ArrayListUnmanaged(Commit).empty;
         errdefer shared.deinit(self.allocator);
 
         for (commits) |commit| {

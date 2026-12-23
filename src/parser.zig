@@ -111,7 +111,7 @@ pub fn parseRawCommit(allocator: Allocator, raw: RawCommit) !Commit {
     }
 
     // Extract issues from subject and body
-    var all_issues = std.ArrayListUnmanaged([]const u8){};
+    var all_issues = std.ArrayListUnmanaged([]const u8).empty;
     errdefer {
         for (all_issues.items) |issue| {
             allocator.free(issue);
@@ -217,7 +217,7 @@ pub fn hasBreakingChangeFooter(body: []const u8) bool {
 /// Parses multiple raw commits into structured Commits.
 /// Caller owns the returned slice and its contents.
 pub fn parseRawCommits(allocator: Allocator, raw_commits: []const RawCommit) ![]Commit {
-    var commits = std.ArrayListUnmanaged(Commit){};
+    var commits = std.ArrayListUnmanaged(Commit).empty;
     errdefer {
         for (commits.items) |*c| {
             c.deinit(allocator);

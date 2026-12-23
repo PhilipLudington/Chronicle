@@ -36,10 +36,9 @@ enters `Chronicle`, the folder that clone makes.
 
 **Status:** Open
 
-**Deferred:** after the next release — it affects only this repository's own changelog, and no
-release is tagged yet
-
 **System:** repository config — `chronicle.toml` `[repository] url`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** `chronicle.toml` line 6 still holds the placeholder
 `https://github.com/user/chronicle`, so the commit and issue links in this repository's generated
@@ -62,13 +61,15 @@ by running the steps above.
 
 ---
 
-## [ ] Bug CH-V35U: Chronicle does not build with Zig 0.16, though the README asks for 0.15 or newer
+## [x] Bug CH-V35U: Chronicle does not build with Zig 0.16, though the README asks for 0.15 or newer
 
-**Status:** Open
+**Status:** Fixed
 
-**Deferred:** after the next release — it builds with Zig 0.15.2, so there is a working toolchain
+**Reviewed:** 2026-12-23 78fe7f3e (gaps 2, Philip 0)
 
 **System:** build — `src/main.zig`, `build.zig`, `build.zig.zon`
+
+**Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **Description:** `README.md` line 21 says "Requires Zig 0.15+", but the source does not compile with
 Zig 0.16.0. `src/main.zig:57` uses `std.heap.GeneralPurposeAllocator`, which 0.16 removed. The
@@ -83,7 +84,135 @@ because it does not compile that code, so the tests do not show the failure.
 **Actual:** `src/main.zig:57:23: error: root source file struct 'heap' has no member named
 'GeneralPurposeAllocator'`. The same tree builds with Zig 0.15.2 (both checked 2026-12-23).
 
-**Verified by:** the steps to reproduce above — answer key: **Expected**
+**Verified by:** the steps to reproduce above, on Zig 0.15.2 and on 0.16.0 — answer key: **Expected**
+
+**Supported versions:** the fix keeps 0.15 building and adds 0.16; the stated minimum does not move
+(rule: CLAUDE.md § Project Overview, "Requires Zig 0.15+")
 
 **Found by:** /ship-pr gates on fix/bug-ch-9v3r-readme-clone-address, 2026-12-23 — main loop;
 verified by building `main` at 060fb2e.
+
+**Fix:** `src/compat.zig` holds every file, child-process and clock call whose API differs between Zig
+0.15 and 0.16, and the other files call it. `src/main.zig` picks the `main` each version expects, and
+lists start from `.empty`, which both versions accept. `zig build test` now also runs the built program.
+
+**Test:** `src/main_test.zig`
+
+---
+
+## [ ] Bug CH-3BKZ: `generate --full` prints garbage dates in a Debug build
+
+**Status:** Open
+
+**Deferred:** after the next release — the ReleaseFast build `README.md` installs printed the right
+dates when checked
+
+**System:** full changelog — `src/main.zig` `runFullGenerate`
+
+**Description:** `runFullGenerate` takes each version's date (`tag_date`, `src/main.zig:517`) as a
+slice of the tag commit's text, and frees that commit before the date is used. A Debug build
+overwrites freed memory, so the heading holds unreadable bytes. A ReleaseFast build reads the same
+freed memory and is right only by luck. `runPreview` makes a similar mistake with `scope_buf`
+(`src/main.zig:853`, `869`, `885`), a buffer read after its block has ended; no wrong output was seen
+from it.
+
+**Steps to reproduce:**
+1. Build with `zig build`, and tag two commits in a scratch clone.
+2. Run `chronicle generate --full --dry-run`.
+
+**Expected:** Each version heading shows the date of its tag's commit, e.g. `## [v0.0.2] - 2026-12-23`.
+
+**Actual:** The heading's date is ten unreadable bytes (checked 2026-12-23 with Zig 0.15.2 and 0.16.0;
+the 0.15.2 build of `main` at ce46359 does the same).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on fix/bug-ch-v35u-zig-0-16, 2026-12-23, comparing the old and new builds'
+output.
+
+---
+
+## [ ] Bug CH-7PWX: `generate` reports success when git cannot be run
+
+**Status:** Open
+
+**Deferred:** after the next release — nothing is written or lost; the command only fails to say that it
+did nothing
+
+**System:** git errors — `src/git.zig` `getTags`, `src/main.zig` `runCommand`
+
+**Description:** `getTags` (`src/git.zig:128`) turns every `CommandFailed` into an empty list of tags,
+including when git is not installed. `runCommand` (`src/main.zig:98`, `104`) then ignores the
+`NoTagsFound` or `NoVersion` error that follows, so the program exits 0 having done nothing. A script or
+CI job reads that as success.
+
+**Steps to reproduce:**
+1. In a repository with a tag, run `PATH=/nonexist <path to>/chronicle generate --full`.
+2. Print the exit code.
+
+**Expected:** An error saying git could not be run, and a non-zero exit code.
+
+**Actual:** Exit code 0, and no changelog.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — code-reviewer; reviewer's evidence
+(a probe; the old 0.15.2 build does the same), not re-read.
+
+---
+
+## [ ] Bug CH-K27K: A tag named like a git option makes `generate` overwrite a file outside the repository
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a repository made to attack whoever runs Chronicle in it
+
+**System:** git arguments — `src/git.zig` `getCommits`, `showCommit`, `getCommitDiff`, `getPreviousTag`
+
+**Description:** A tag name is passed to `git log` and `git show` (`src/git.zig:204`, `218`) in a place
+where git still reads options. A tag named `--output=<path>` makes git write its log over that file, and
+the repository's author chose the commit messages in it. `git clone` copies such a tag. `showCommit`
+then panics, because git printed no commit. Putting `--end-of-options` before the revision, or refusing
+a ref that starts with `-`, closes the hole.
+
+**Steps to reproduce:**
+1. In a scratch repository with one commit, run `git update-ref 'refs/tags/--output=/tmp/pwned' HEAD`.
+2. Run `chronicle generate --full --dry-run`.
+
+**Expected:** No file is written outside the repository, and the program does not panic.
+
+**Actual:** `/tmp/pwned` holds the commit log, and the program panics at `src/git.zig:228` (exit 134).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
+the steps above with a scratch path.
+
+---
+
+## [ ] Bug CH-FEH5: `generate` writes through a symlinked `CHANGELOG.md` to a file outside the repository
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a repository made to attack whoever runs Chronicle in it
+
+**System:** changelog writing — `src/main.zig` `writeChangelog`, `runFullGenerate`
+
+**Description:** The default output file is opened through symlinks (`src/main.zig:555`, `586`). A
+repository that commits `CHANGELOG.md` as a link to a file elsewhere gets commit text written into that
+file, and `--full` replaces the whole file. When the target is a shell start-up file, that text can run
+as commands.
+
+**Steps to reproduce:**
+1. In a scratch repository with one tagged `feat:` commit, run
+   `echo original > /tmp/victim && ln -s /tmp/victim CHANGELOG.md`.
+2. Run `chronicle generate --full`, then `cat /tmp/victim`.
+
+**Expected:** The program refuses to write, and `/tmp/victim` still reads `original`.
+
+**Actual:** `/tmp/victim` holds the changelog, and `original` is gone.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
+the steps above with a scratch path.

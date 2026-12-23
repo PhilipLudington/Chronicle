@@ -1,7 +1,12 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
+const compat = @import("compat.zig");
+
 const log = std.log.scoped(.git);
+
+/// Longest output of one git command that is accepted.
+const max_output_bytes = 10 * 1024 * 1024;
 
 /// Errors that can occur during git operations.
 pub const GitError = error{
@@ -76,7 +81,7 @@ pub const Git = struct {
     /// Runs a git command and returns stdout on success.
     /// Caller owns the returned memory.
     pub fn runCommand(self: *const Self, args: []const []const u8) ![]u8 {
-        var argv = std.ArrayListUnmanaged([]const u8){};
+        var argv = std.ArrayListUnmanaged([]const u8).empty;
         defer argv.deinit(self.allocator);
 
         try argv.append(self.allocator, "git");
@@ -90,47 +95,27 @@ pub const Git = struct {
             try argv.append(self.allocator, arg);
         }
 
-        var child = std.process.Child.init(argv.items, self.allocator);
-        child.stdout_behavior = .Pipe;
-        child.stderr_behavior = .Pipe;
-
-        try child.spawn();
-
-        // Use deprecatedReader for Zig 0.15+ compatibility with readAllAlloc
-        const stdout = child.stdout.?.deprecatedReader();
-        const stderr = child.stderr.?.deprecatedReader();
-
-        const stdout_content = stdout.readAllAlloc(self.allocator, 10 * 1024 * 1024) catch |err| {
-            _ = child.wait() catch {};
-            return mapError(err);
+        const result = compat.run(self.allocator, argv.items, max_output_bytes) catch |err| {
+            return if (err == error.OutOfMemory) GitError.OutOfMemory else GitError.CommandFailed;
         };
-        errdefer self.allocator.free(stdout_content);
+        errdefer self.allocator.free(result.stdout);
+        defer self.allocator.free(result.stderr);
 
-        const stderr_content = stderr.readAllAlloc(self.allocator, 64 * 1024) catch |err| {
-            _ = child.wait() catch {};
-            return mapError(err);
-        };
-        defer self.allocator.free(stderr_content);
+        if (result.exit_code != 0) {
+            log.debug("git command failed: {s}", .{result.stderr});
 
-        const term = child.wait() catch |err| {
-            return mapError(err);
-        };
-
-        if (term.Exited != 0) {
-            log.debug("git command failed: {s}", .{stderr_content});
-
-            if (std.mem.indexOf(u8, stderr_content, "not a git repository") != null) {
+            if (std.mem.indexOf(u8, result.stderr, "not a git repository") != null) {
                 return GitError.NotARepository;
             }
-            if (std.mem.indexOf(u8, stderr_content, "unknown revision") != null or
-                std.mem.indexOf(u8, stderr_content, "bad revision") != null)
+            if (std.mem.indexOf(u8, result.stderr, "unknown revision") != null or
+                std.mem.indexOf(u8, result.stderr, "bad revision") != null)
             {
                 return GitError.RefNotFound;
             }
             return GitError.CommandFailed;
         }
 
-        return stdout_content;
+        return result.stdout;
     }
 
     /// Gets all tags in the repository, sorted by version (newest first).
@@ -305,7 +290,7 @@ pub const Git = struct {
 
 /// Parses newline-separated output into a slice of strings.
 fn parseLines(allocator: Allocator, output: []const u8) ![][]const u8 {
-    var lines = std.ArrayListUnmanaged([]const u8){};
+    var lines = std.ArrayListUnmanaged([]const u8).empty;
     errdefer {
         for (lines.items) |line| {
             allocator.free(line);
@@ -327,7 +312,7 @@ fn parseLines(allocator: Allocator, output: []const u8) ![][]const u8 {
 
 /// Parses git log output with custom format into commits.
 fn parseCommits(allocator: Allocator, output: []const u8) ![]RawCommit {
-    var commits = std.ArrayListUnmanaged(RawCommit){};
+    var commits = std.ArrayListUnmanaged(RawCommit).empty;
     errdefer {
         for (commits.items) |*c| {
             c.deinit(allocator);
@@ -388,14 +373,6 @@ fn parseCommitRecord(allocator: Allocator, record: []const u8) !RawCommit {
         .date = owned_date,
         .subject = owned_subject,
         .body = owned_body,
-    };
-}
-
-/// Maps std errors to GitError.
-fn mapError(err: anytype) GitError {
-    return switch (@TypeOf(err)) {
-        error{OutOfMemory} => GitError.OutOfMemory,
-        else => GitError.CommandFailed,
     };
 }
 

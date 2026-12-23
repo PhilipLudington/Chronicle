@@ -2,7 +2,11 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 
 const changelog = @import("changelog.zig");
+const compat = @import("compat.zig");
 const PRInfo = changelog.PRInfo;
+
+/// Longest output of one gh command that is accepted.
+const max_output_bytes = 50 * 1024;
 
 /// Errors that can occur when interacting with GitHub API.
 pub const GitHubError = error{
@@ -31,15 +35,11 @@ pub const GitHubAPI = struct {
 
     /// Checks if the gh CLI is available and authenticated.
     pub fn isAvailable(self: *const Self) bool {
-        const result = std.process.Child.run(.{
-            .allocator = self.allocator,
-            .argv = &[_][]const u8{ "gh", "auth", "status" },
-        }) catch return false;
+        const argv = [_][]const u8{ "gh", "auth", "status" };
+        var result = compat.run(self.allocator, &argv, max_output_bytes) catch return false;
+        defer result.deinit(self.allocator);
 
-        defer self.allocator.free(result.stdout);
-        defer self.allocator.free(result.stderr);
-
-        return result.term.Exited == 0;
+        return result.exit_code == 0;
     }
 
     /// Gets PR information for a specific commit hash.
@@ -52,34 +52,31 @@ pub const GitHubAPI = struct {
         var search_buf: [128]u8 = undefined;
         const search = std.fmt.bufPrint(&search_buf, "{s}", .{hash}) catch return null;
 
-        const result = std.process.Child.run(.{
-            .allocator = self.allocator,
-            .argv = &[_][]const u8{
-                "gh",
-                "pr",
-                "list",
-                "--repo",
-                repo_arg,
-                "--search",
-                search,
-                "--state",
-                "merged",
-                "--json",
-                "number,title,body,labels",
-                "--limit",
-                "1",
-            },
-        }) catch |err| {
+        const argv = [_][]const u8{
+            "gh",
+            "pr",
+            "list",
+            "--repo",
+            repo_arg,
+            "--search",
+            search,
+            "--state",
+            "merged",
+            "--json",
+            "number,title,body,labels",
+            "--limit",
+            "1",
+        };
+        var result = compat.run(self.allocator, &argv, max_output_bytes) catch |err| {
             if (err == error.FileNotFound) {
                 return GitHubError.GhCommandNotFound;
             }
             return GitHubError.GhCommandFailed;
         };
 
-        defer self.allocator.free(result.stdout);
-        defer self.allocator.free(result.stderr);
+        defer result.deinit(self.allocator);
 
-        if (result.term.Exited != 0) {
+        if (result.exit_code != 0) {
             // Check for auth error
             if (std.mem.indexOf(u8, result.stderr, "auth") != null) {
                 return GitHubError.NotAuthenticated;
@@ -208,7 +205,7 @@ pub const GitHubAPI = struct {
         pos += 1;
 
         // Find closing quote (handle escapes)
-        var result = std.ArrayListUnmanaged(u8){};
+        var result = std.ArrayListUnmanaged(u8).empty;
         errdefer result.deinit(self.allocator);
 
         while (pos < json.len and json[pos] != '"') {
@@ -263,7 +260,7 @@ pub const GitHubAPI = struct {
         const array_content = json[array_start + 1 .. array_end];
 
         // Extract "name" values from label objects
-        var labels = std.ArrayListUnmanaged([]const u8){};
+        var labels = std.ArrayListUnmanaged([]const u8).empty;
         errdefer {
             for (labels.items) |label| self.allocator.free(label);
             labels.deinit(self.allocator);

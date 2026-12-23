@@ -229,7 +229,7 @@ pub const PRInfo = struct {
 pub const CommitGroup = struct {
     name: []const u8,
     label: ?[]const u8,
-    commits: std.ArrayListUnmanaged(Commit) = .{},
+    commits: std.ArrayListUnmanaged(Commit) = .empty,
 
     pub fn deinit(self: *CommitGroup, allocator: Allocator) void {
         for (self.commits.items) |*commit| {
@@ -277,7 +277,7 @@ pub const Stats = struct {
 /// A section in the changelog (e.g., "Added", "Fixed").
 pub const Section = struct {
     name: []const u8,
-    commits: std.ArrayListUnmanaged(Commit) = .{},
+    commits: std.ArrayListUnmanaged(Commit) = .empty,
     /// Groups of commits organized by scope. Only populated when grouping is enabled.
     groups: std.StringHashMapUnmanaged(CommitGroup) = .{},
     /// Whether this section has been grouped.
@@ -324,7 +324,7 @@ pub const Section = struct {
         }
 
         // Create groups for scopes meeting minimum size
-        var ungrouped = std.ArrayListUnmanaged(Commit){};
+        var ungrouped = std.ArrayListUnmanaged(Commit).empty;
         errdefer ungrouped.deinit(allocator);
 
         for (self.commits.items) |commit| {
@@ -365,7 +365,7 @@ pub const ChangelogEntry = struct {
     stats: Stats = .{},
 
     /// Highlights for this release (breaking changes, security fixes, etc.).
-    highlights: std.ArrayListUnmanaged(Highlight) = .{},
+    highlights: std.ArrayListUnmanaged(Highlight) = .empty,
 
     /// Package filter for monorepo support. Null means all packages.
     package_filter: ?[]const u8 = null,
@@ -493,7 +493,7 @@ pub const ChangelogEntry = struct {
 /// Extracts issue references (e.g., #123, #456) from text.
 /// Returns a slice of issue strings. Caller owns the returned memory.
 pub fn extractIssues(allocator: Allocator, text: []const u8) ![]const []const u8 {
-    var issues = std.ArrayListUnmanaged([]const u8){};
+    var issues = std.ArrayListUnmanaged([]const u8).empty;
     errdefer {
         for (issues.items) |issue| {
             allocator.free(issue);
@@ -527,7 +527,7 @@ pub fn trimWhitespace(str: []const u8) []const u8 {
 /// Splits a string by a delimiter, returning an array of slices.
 /// Caller owns the returned slice array (but not the string data).
 pub fn splitLines(allocator: Allocator, text: []const u8) ![]const []const u8 {
-    var lines = std.ArrayListUnmanaged([]const u8){};
+    var lines = std.ArrayListUnmanaged([]const u8).empty;
     errdefer lines.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, text, '\n');
