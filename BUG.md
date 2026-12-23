@@ -97,3 +97,35 @@ verified by building `main` at 060fb2e.
 lists start from `.empty`, which both versions accept. `zig build test` now also runs the built program.
 
 **Test:** `src/main_test.zig`
+
+---
+
+## [ ] Bug CH-3BKZ: `generate --full` prints garbage dates in a Debug build
+
+**Status:** Open
+
+**Deferred:** after the next release — the ReleaseFast build `README.md` installs printed the right
+dates when checked
+
+**System:** full changelog — `src/main.zig` `runFullGenerate`
+
+**Description:** `runFullGenerate` takes each version's date (`tag_date`, `src/main.zig:517`) as a
+slice of the tag commit's text, and frees that commit before the date is used. A Debug build
+overwrites freed memory, so the heading holds unreadable bytes. A ReleaseFast build reads the same
+freed memory and is right only by luck. `runPreview` makes a similar mistake with `scope_buf`
+(`src/main.zig:853`, `869`, `885`), a buffer read after its block has ended; no wrong output was seen
+from it.
+
+**Steps to reproduce:**
+1. Build with `zig build`, and tag two commits in a scratch clone.
+2. Run `chronicle generate --full --dry-run`.
+
+**Expected:** Each version heading shows the date of its tag's commit, e.g. `## [v0.0.2] - 2026-12-23`.
+
+**Actual:** The heading's date is ten unreadable bytes (checked 2026-12-23 with Zig 0.15.2 and 0.16.0;
+the 0.15.2 build of `main` at ce46359 does the same).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on fix/bug-ch-v35u-zig-0-16, 2026-12-23, comparing the old and new builds'
+output.
