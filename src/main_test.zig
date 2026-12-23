@@ -419,6 +419,8 @@ test "init creates chronicle.toml once, and never through a link" {
         \\echo '# mine' >> chronicle.toml; cp chronicle.toml ../copy
         \\"$CHRONICLE" init 2>&1 | grep -q 'already exists' || echo 'no refusal'
         \\cmp chronicle.toml ../copy
+        \\"$CHRONICLE" init 2>&1 | grep -e '--force'
+        \\true
         ,
     );
 }
