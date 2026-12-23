@@ -80,6 +80,18 @@ const TempRepo = struct {
     }
 };
 
+// Red when the caller's GIT_DIR reaches the tests, as it does from a git hook.
+test "TempRepo runs git in its own folder" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    const git_dir = try temp.read(&.{ "rev-parse", "--absolute-git-dir" });
+    defer testing.allocator.free(git_dir);
+
+    const expected = try std.fmt.allocPrint(testing.allocator, "/{s}/.git\n", .{temp.path()});
+    defer testing.allocator.free(expected);
+    try testing.expectStringEndsWith(git_dir, expected);
+}
+
 test "Git reads tags and commits from a real repository" {
     var temp = try TempRepo.init();
     defer temp.deinit();
