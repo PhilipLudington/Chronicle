@@ -32,4 +32,5 @@ entry in `exclude_patterns` is ignored, and the other entries still work.
 
 ## What it does not settle
 - Part of a word still counts in a subject line, so `feat: add swipe gestures` is left out.
-- The type and scope before the colon are not searched, as before.
+- The type and scope before the colon are searched only for `[skip changelog]` and `[skip ci]`. The plain
+  words and the user's own patterns skip them, as before.

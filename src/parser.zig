@@ -194,6 +194,7 @@ pub fn parseRawCommit(allocator: Allocator, raw: RawCommit) !Commit {
         .date = date,
         .breaking = breaking,
         .issues = issues,
+        .has_subject_skip_marker = changelog.hasSkipMarker(raw.subject),
     };
 }
 

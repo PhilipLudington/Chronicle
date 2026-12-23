@@ -138,7 +138,8 @@ pub const Filter = struct {
 
     /// Checks if the commit message matches any exclusion pattern.
     fn matchesExclusionPattern(self: *const Self, commit: Commit) bool {
-        if (changelog.shouldExcludeByMessage(commit.description) or
+        if (commit.has_subject_skip_marker or
+            changelog.shouldExcludeByMessage(commit.description) or
             changelog.containsAnyPattern(commit.description, self.config.exclude_patterns))
         {
             return true;

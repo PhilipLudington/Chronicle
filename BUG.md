@@ -344,8 +344,8 @@ file `chronicle init` writes calls the match "case-insensitive".
 
 **An empty entry in `exclude_patterns`:** ignored; the other entries still work (Philip, 2026-12-23)
 
-**The type and scope of a subject:** not searched, as today, so `feat(wip): …` stays listed
-(code: `src/filter.zig:142`, `src/parser.zig:103`)
+**The type and scope of a subject:** searched only for the two skip markers, so `[skip ci] feat: …` is
+left out. `feat(wip): …` stays listed, as today (code: `src/filter.zig:142`, `src/parser.zig:103`)
 
 **Letters other than A to Z:** matched as written, as today; every other match here that ignores letter
 case does the same (code: `src/filter.zig:173`, `src/changelog.zig:547`)
@@ -371,7 +371,8 @@ are fixed here through one shared matcher. No setting reaches either of them tod
 **Fix:** `containsAnyPattern` in `src/changelog.zig` searches the whole text, ignores the letter case of
 both sides, and skips an empty pattern. `src/highlights.zig` and `src/grouper.zig` now call it.
 `matchesExclusionPattern` in `src/filter.zig` searches a body only for the two skip markers and the
-user's patterns. `README.md`, `DESIGN.md`, `chronicle.toml` and `skill/SKILL.md` say where each looks.
+user's patterns. `parseRawCommit` in `src/parser.zig` notes a skip marker anywhere in the subject.
+`README.md`, `DESIGN.md`, `chronicle.toml` and `skill/SKILL.md` say where each looks.
 
 **Test:** `src/main_test.zig`, `src/highlights.zig`, `src/grouper.zig`
 

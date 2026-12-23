@@ -76,6 +76,8 @@ pub const Commit = struct {
     date: []const u8,
     breaking: bool,
     issues: []const []const u8,
+    /// The whole subject holds a skip marker. `description` lacks the type and scope, where one can stand.
+    has_subject_skip_marker: bool = false,
 
     /// Creates a commit struct, duplicating all strings using the provided allocator.
     /// Caller owns the returned struct and must call deinit to free memory.
@@ -119,6 +121,7 @@ pub const Commit = struct {
             .date = date,
             .breaking = self.breaking,
             .issues = issues,
+            .has_subject_skip_marker = self.has_subject_skip_marker,
         };
     }
 
