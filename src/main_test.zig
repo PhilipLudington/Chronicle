@@ -788,7 +788,7 @@ test "generate lists a commit with no message under Other in every format, with 
         \\### Other
         \\- (no message) (`HASH`)
         \\## Other Changes
-        \\* (no message) (HASH)
+        \\* (no message) (HASH) by @Test
         \\          "description": "(no message)",
         \\### Other
         \\- (no message) (`HASH`)
