@@ -590,6 +590,22 @@ test "preview prints every included commit whole, with its scope" {
         "Total: 6 commits (5 included, 1 excluded)\n", "\"$CHRONICLE\" preview --quiet");
 }
 
+test "generate --full gives a tag on a file or tree a placeholder date in any language git speaks" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    // The real git, with every error message in other words, as a translated git prints them.
+    try temp.expectShell("",
+        \\mkdir ../bin
+        \\printf '#!/bin/sh\n"%s" "$@" 2>/dev/null && exit 0\ncode=$?\necho "schwerwiegend: Fehler" >&2\nexit $code\n' "$(command -v git)" > ../bin/git
+        \\chmod +x ../bin/git
+    );
+    try temp.expectShell("## [v3] - YYYY-MM-DD\n## [v2] - YYYY-MM-DD\n",
+        \\git update-ref refs/tags/v2 "$(echo text | git hash-object -w --stdin)"
+        \\git update-ref refs/tags/v3 "$(git rev-parse 'HEAD^{tree}')"
+        \\PATH="$(cd .. && pwd)/bin:$PATH" "$CHRONICLE" generate --full --quiet && grep YYYY CHANGELOG.md
+    );
+}
+
 test "generate --full gives a tag that names no commit a placeholder date" {
     var temp = try initLinkRepo();
     defer temp.deinit();
