@@ -10,7 +10,7 @@ const max_output_bytes = 10 * 1024 * 1024;
 
 /// Errors that can occur during git operations.
 pub const GitError = error{
-    /// Git command failed to execute.
+    /// Git started and then failed, or could not be started for a reason other than `GitNotFound`.
     CommandFailed,
     /// Not inside a git repository.
     NotARepository,
@@ -78,9 +78,9 @@ pub const Git = struct {
         self.* = undefined;
     }
 
-    /// Runs a git command and returns stdout on success.
-    /// Caller owns the returned memory.
-    pub fn runCommand(self: *const Self, args: []const []const u8) ![]u8 {
+    /// Runs a git command to its end, whatever its exit code. Caller must deinit the result.
+    /// Returns `error.GitNotFound` when git is not installed.
+    fn execute(self: *const Self, args: []const []const u8) !compat.RunResult {
         var argv = std.ArrayListUnmanaged([]const u8).empty;
         defer argv.deinit(self.allocator);
 
@@ -95,9 +95,34 @@ pub const Git = struct {
             try argv.append(self.allocator, arg);
         }
 
-        const result = compat.run(self.allocator, argv.items, max_output_bytes) catch |err| {
-            return if (err == error.OutOfMemory) GitError.OutOfMemory else GitError.CommandFailed;
+        return compat.run(self.allocator, argv.items, max_output_bytes) catch |err| switch (err) {
+            error.OutOfMemory => GitError.OutOfMemory,
+            error.FileNotFound => GitError.GitNotFound,
+            else => GitError.CommandFailed,
         };
+    }
+
+    /// Runs a git command and returns stdout on success.
+    /// Caller owns the returned memory.
+    pub fn runCommand(self: *const Self, args: []const []const u8) ![]u8 {
+        return self.outputOf(try self.execute(args));
+    }
+
+    /// Asks git a question it answers "no" with exit code 1, as `--quiet` commands do.
+    /// Returns null for "no". Caller owns the returned memory.
+    fn ask(self: *const Self, args: []const []const u8) !?[]u8 {
+        var result = try self.execute(args);
+        if (result.exit_code != 1) return try self.outputOf(result);
+        result.deinit(self.allocator);
+
+        // A broken install can exit 1 as well, so "no" counts only from a git that can answer.
+        self.allocator.free(try self.runCommand(&.{ "rev-parse", "--git-dir" }));
+        return null;
+    }
+
+    /// Returns the stdout of a command that succeeded, or the error its failure means.
+    /// Takes over `result`. Caller owns the returned memory.
+    fn outputOf(self: *const Self, result: compat.RunResult) ![]u8 {
         errdefer self.allocator.free(result.stdout);
         defer self.allocator.free(result.stderr);
 
@@ -119,16 +144,23 @@ pub const Git = struct {
     }
 
     /// Runs a git command on one revision or range, and returns stdout on success.
-    /// Every ref goes to git through here: a tag can be named like an option, and git would obey it
-    /// (`--output=<path>` overwrites that file). Caller owns the returned memory.
+    /// Caller owns the returned memory.
     fn runOnRevision(self: *const Self, options: []const []const u8, revision: []const u8) ![]u8 {
-        const args = try std.mem.concat(self.allocator, []const u8, &.{
-            options,
-            &.{ "--end-of-options", revision },
-        });
+        const args = try self.revisionArgs(options, revision);
         defer self.allocator.free(args);
 
         return self.runCommand(args);
+    }
+
+    /// Puts a revision or range after a git command's options.
+    /// Every ref given to git as an argument of its own goes through here: a tag can be named like an
+    /// option, and git would obey it (`--output=<path>` overwrites that file).
+    /// Caller owns the returned slice, but not the strings in it.
+    fn revisionArgs(self: *const Self, options: []const []const u8, revision: []const u8) ![][]const u8 {
+        return std.mem.concat(self.allocator, []const u8, &.{
+            options,
+            &.{ "--end-of-options", revision },
+        });
     }
 
     /// Gets the top folder of the repository's files.
@@ -144,35 +176,46 @@ pub const Git = struct {
     }
 
     /// Gets all tags in the repository, sorted by version (newest first).
-    /// Caller owns the returned slice and its contents.
+    /// The slice is empty when there are none. Caller owns the returned slice and its contents.
     pub fn getTags(self: *const Self) ![][]const u8 {
-        const output = self.runCommand(&.{
+        const output = try self.runCommand(&.{
             "tag",
             "--list",
             "--sort=-version:refname",
-        }) catch |err| {
-            if (err == GitError.CommandFailed) {
-                return &[_][]const u8{};
-            }
-            return err;
-        };
+        });
         defer self.allocator.free(output);
 
         return parseLines(self.allocator, output);
     }
 
     /// Gets the latest tag in the repository.
-    /// Returns null if no tags exist.
+    /// Returns null if no tag is on the current commit or before it. Caller owns the returned memory.
     pub fn getLatestTag(self: *const Self) !?[]const u8 {
-        const output = self.runCommand(&.{
+        return self.nearestTag("HEAD");
+    }
+
+    /// Gets the tag before the specified tag.
+    /// Returns null if no previous tag exists. Caller owns the returned memory.
+    pub fn getPreviousTag(self: *const Self, tag: []const u8) !?[]const u8 {
+        const parent = try std.fmt.allocPrint(self.allocator, "{s}^", .{tag});
+        defer self.allocator.free(parent);
+        return self.nearestTag(parent);
+    }
+
+    /// Gets the nearest tag on a commit or before it.
+    /// Returns null when the commit does not exist, or no tag is there. Caller owns the returned memory.
+    fn nearestTag(self: *const Self, revision: []const u8) !?[]const u8 {
+        const output = self.runOnRevision(&.{
             "describe",
             "--tags",
             "--abbrev=0",
-        }) catch |err| {
-            if (err == GitError.CommandFailed or err == GitError.RefNotFound) {
-                return null;
-            }
-            return err;
+        }, revision) catch |err| switch (err) {
+            // Git fails alike when it finds no tag and when it breaks, so ask which one it was.
+            error.CommandFailed, error.RefNotFound => {
+                if (!try self.hasTagUpTo(revision)) return null;
+                return err;
+            },
+            else => return err,
         };
         defer self.allocator.free(output);
 
@@ -182,31 +225,16 @@ pub const Git = struct {
         return try self.allocator.dupe(u8, trimmed);
     }
 
-    /// Gets the tag before the specified tag.
-    /// Returns null if no previous tag exists.
-    pub fn getPreviousTag(self: *const Self, tag: []const u8) !?[]const u8 {
-        // Get the commit before the tag, then find its most recent tag
-        var tag_ref_buf: [256]u8 = undefined;
-        const tag_ref = std.fmt.bufPrint(&tag_ref_buf, "{s}^", .{tag}) catch {
-            return GitError.ParseError;
-        };
+    /// Checks if any tag is on a commit or before it. False when the commit does not exist.
+    fn hasTagUpTo(self: *const Self, revision: []const u8) !bool {
+        if (!try self.refExists(revision)) return false;
 
-        const output = self.runOnRevision(&.{
-            "describe",
-            "--tags",
-            "--abbrev=0",
-        }, tag_ref) catch |err| {
-            if (err == GitError.CommandFailed or err == GitError.RefNotFound) {
-                return null;
-            }
-            return err;
-        };
+        // One argument with its option, so a revision named like an option cannot be read as one.
+        const merged = try std.fmt.allocPrint(self.allocator, "--merged={s}", .{revision});
+        defer self.allocator.free(merged);
+        const output = try self.runCommand(&.{ "for-each-ref", "--count=1", merged, "refs/tags" });
         defer self.allocator.free(output);
-
-        const trimmed = std.mem.trim(u8, output, " \t\n\r");
-        if (trimmed.len == 0) return null;
-
-        return try self.allocator.dupe(u8, trimmed);
+        return output.len > 0;
     }
 
     /// Gets commits between two refs (exclusive from, inclusive to).
@@ -272,32 +300,23 @@ pub const Git = struct {
 
     /// Checks if a ref exists.
     pub fn refExists(self: *const Self, ref: []const u8) !bool {
-        const output = self.runOnRevision(&.{
-            "rev-parse",
-            "--verify",
-        }, ref) catch |err| {
-            if (err == GitError.CommandFailed or err == GitError.RefNotFound) {
-                return false;
-            }
-            return err;
-        };
+        const args = try self.revisionArgs(&.{ "rev-parse", "--verify", "--quiet" }, ref);
+        defer self.allocator.free(args);
+
+        const output = try self.ask(args) orelse return false;
         self.allocator.free(output);
         return true;
     }
 
     /// Gets the current branch name.
-    /// Returns null if in detached HEAD state.
+    /// Returns null if in detached HEAD state. Caller owns the returned memory.
     pub fn getCurrentBranch(self: *const Self) !?[]const u8 {
-        const output = self.runCommand(&.{
+        const output = try self.ask(&.{
             "symbolic-ref",
+            "--quiet",
             "--short",
             "HEAD",
-        }) catch |err| {
-            if (err == GitError.CommandFailed) {
-                return null;
-            }
-            return err;
-        };
+        }) orelse return null;
         defer self.allocator.free(output);
 
         const trimmed = std.mem.trim(u8, output, " \t\n\r");

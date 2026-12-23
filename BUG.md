@@ -137,9 +137,9 @@ output.
 
 ---
 
-## [ ] Bug CH-7PWX: `generate` reports success when git cannot be run
+## [x] Bug CH-7PWX: `generate` reports success when git cannot be run
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 e6e9cd84 (gaps 5, Philip 0)
 
@@ -178,7 +178,15 @@ when it starts and fails (code: `src/main.zig:131`, `132`)
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — code-reviewer; reviewer's evidence
-(a probe; the old 0.15.2 build does the same), not re-read.
+(a probe; the old 0.15.2 build does the same), not re-read. Confirmed by the Builder, 2026-12-23.
+
+**Fix:** `runCommand` in `src/git.zig` returns `GitNotFound` when git is not installed. `getTags` passes
+every error on. `getLatestTag` and `getPreviousTag` share `nearestTag`, which returns "no tag" only
+after git has confirmed it. `refExists` and `getCurrentBranch` take "no" only from git's exit code 1.
+In `src/main.zig`, `lint` no longer hides a failed tag lookup, and `generate --full` prints a
+placeholder date only for a tag that names no commit. `README.md` states the exit codes.
+
+**Test:** `src/main_test.zig`
 
 ---
 

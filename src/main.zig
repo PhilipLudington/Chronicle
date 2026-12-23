@@ -97,6 +97,7 @@ fn run(process_args: anytype) void {
 fn runCommand(allocator: std.mem.Allocator, args: Args) !void {
     switch (args.command) {
         .generate => {
+            // With no tag there is nothing to generate. The command has said so, and that is no failure.
             if (args.full) {
                 runFullGenerate(allocator, args) catch |err| {
                     if (err != error.NoTagsFound) {
@@ -522,8 +523,10 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
 
         // Get tag date from the tag's commit
         const tag_date = blk: {
-            const tag_commit = git_repo.showCommit(tag) catch {
-                break :blk "YYYY-MM-DD";
+            const tag_commit = git_repo.showCommit(tag) catch |err| switch (err) {
+                // A tag can name a file, which has no date.
+                error.RefNotFound, error.ParseError => break :blk "YYYY-MM-DD",
+                else => return err,
             };
             defer {
                 var tc = tag_commit;
@@ -713,8 +716,7 @@ fn runLint(allocator: std.mem.Allocator, args: Args) !void {
     const from_ref_owned: ?[]const u8 = if (args.from_tag != null)
         null // No need to free user-provided arg
     else blk: {
-        const latest = git_repo.getLatestTag() catch null;
-        break :blk latest;
+        break :blk try git_repo.getLatestTag();
     };
     defer if (from_ref_owned) |f| allocator.free(f);
 

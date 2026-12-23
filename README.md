@@ -92,6 +92,10 @@ ADVANCED OPTIONS:
 `generate` does not write through a link in the repository that leads outside it, or into its `.git`
 folder. It stops with an error instead, whether the path is the default or comes from `--output`.
 
+A command that fails, for example because git is missing or cannot read the repository, prints an error
+and exits with code 1. A repository with no tags is not a failure: `generate` says so and exits with
+code 0.
+
 ## Output Formats
 
 ### Markdown (default)
