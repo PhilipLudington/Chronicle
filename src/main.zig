@@ -628,7 +628,7 @@ fn runInit() !void {
     // Creating the file is also the check that none exists: looking first would follow a link.
     const file = compat.createNewFile("chronicle.toml") catch |err| {
         if (err != error.PathAlreadyExists) return err;
-        try compat.File.stderr().writeAll("chronicle.toml already exists. Use --force to overwrite.\n");
+        try compat.File.stderr().writeAll("chronicle.toml already exists, so nothing was written.\n");
         return;
     };
     defer file.close();
