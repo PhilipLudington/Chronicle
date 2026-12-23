@@ -153,7 +153,8 @@ output.
 its date. `runPreview` prints its three sections through `writePreviewSection`, which needs no buffer.
 `containsAnyPattern` in `src/changelog.zig` keeps its buffer for the whole function.
 
-**Test:** `src/main_test.zig`. The date test is red without the fix only in Debug and ReleaseSafe builds
+**Test:** `src/main_test.zig`. The date test is red without the fix only in Debug and ReleaseSafe builds.
+For `containsAnyPattern`: none — the old code gave the right answer in every build, so no test can be red
 
 ---
 
