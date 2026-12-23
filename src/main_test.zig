@@ -154,3 +154,13 @@ test "loadFromFile reads a config file and returns null for a missing one" {
 
     try testing.expect(try config.loadFromFile(testing.allocator, "no-such-file.toml") == null);
 }
+
+test "chronicle.toml links this project's changelog to its own repository" {
+    var loaded = (try config.loadFromFile(testing.allocator, "chronicle.toml")).?;
+    defer loaded.deinit();
+
+    const repository = "https://github.com/PhilipLudington/Chronicle";
+    try testing.expectEqualStrings(repository, loaded.repository.url.?);
+    try testing.expectEqualStrings(repository ++ "/commit/", loaded.repository.commit_url_base.?);
+    try testing.expectEqualStrings(repository ++ "/issues/", loaded.repository.issue_url_base.?);
+}
