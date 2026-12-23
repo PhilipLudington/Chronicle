@@ -78,8 +78,9 @@ const TempRepo = struct {
             "-c",            "user.email=test@example.com",
             "-c",            "commit.gpgsign=false",
             "commit",        "--quiet",
-            "--allow-empty", "--no-verify",
-            "-m",            message,
+            "--allow-empty", "--allow-empty-message",
+            "--no-verify",   "-m",
+            message,
         });
     }
 
@@ -704,4 +705,177 @@ test "an empty exclude pattern is ignored" {
     const messages = [_][]const u8{ "feat: plain", "feat: a zebra\n\nIts body." };
     try expectListed("- a zebra\n- plain\n", "[\"\"]", &messages);
     try expectListed("- plain\n", "[\"\", \"zebra\"]", &messages);
+}
+
+/// A commit with no message, as `TempRepo.commit` makes it.
+const no_message = "";
+
+test "preview lists a commit with no message wherever it stands, and the commits around it" {
+    const cases = [_]struct { messages: []const []const u8, expected: []const u8 }{
+        .{
+            .messages = &.{no_message},
+            .expected = "### Other\n- (no message)\n\nTotal: 1 commits (1 included, 0 excluded)\n",
+        },
+        .{
+            .messages = &.{ no_message, "feat: a" },
+            .expected = "### Added\n- a\n\n### Other\n- (no message)\n\nTotal: 2 commits (2 included, 0 excluded)\n",
+        },
+        .{
+            .messages = &.{ "feat: a", no_message },
+            .expected = "### Added\n- a\n\n### Other\n- (no message)\n\nTotal: 2 commits (2 included, 0 excluded)\n",
+        },
+        .{
+            .messages = &.{ "feat: a", no_message, "feat: b" },
+            .expected = "### Added\n- b\n- a\n\n### Other\n- (no message)\n\nTotal: 3 commits (3 included, 0 excluded)\n",
+        },
+        .{
+            .messages = &.{ "feat: a", no_message, no_message, "feat: b" },
+            .expected = "### Added\n- b\n- a\n\n### Other\n- (no message)\n- (no message)\n\nTotal: 4 commits (4 included, 0 excluded)\n",
+        },
+    };
+    for (cases) |case| {
+        var temp = try TempRepo.init();
+        defer temp.deinit();
+        for (case.messages) |message| try temp.commit(message);
+        try temp.expectShell(case.expected, "\"$CHRONICLE\" preview --quiet");
+    }
+}
+
+test "getCommits keeps every field of the commits around empty ones" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    const messages = [_][]const u8{ "feat: a\n\nBody a.", no_message, no_message, "fix: b", "feat: c\n\nBody c.\n\nMore c." };
+    for (messages) |message| try temp.commit(message);
+    // Git makes no commit without an author name when asked to commit, but reads one that has none.
+    try temp.expectShell("",
+        \\commit=$(printf 'tree %s\nparent %s\nauthor  <a@b> 1600000000 +0000\ncommitter  <a@b> 1600000000 +0000\n\nperf: d\n' \
+        \\  "$(git rev-parse 'HEAD^{tree}')" "$(git rev-parse HEAD)" | git hash-object -t commit -w --stdin)
+        \\git update-ref HEAD "$commit"
+    );
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    const commits = try repo.getCommits(null, "HEAD");
+    defer {
+        for (commits) |*commit| commit.deinit(testing.allocator);
+        testing.allocator.free(commits);
+    }
+    const expected = [_]struct { author: []const u8, subject: []const u8, body: ?[]const u8 }{
+        .{ .author = "", .subject = "perf: d", .body = null },
+        .{ .author = "Test", .subject = "feat: c", .body = "Body c.\n\nMore c." },
+        .{ .author = "Test", .subject = "fix: b", .body = null },
+        .{ .author = "Test", .subject = "", .body = null },
+        .{ .author = "Test", .subject = "", .body = null },
+        .{ .author = "Test", .subject = "feat: a", .body = "Body a." },
+    };
+    try testing.expectEqual(expected.len, commits.len);
+    for (expected, commits) |want, commit| {
+        try testing.expectEqualStrings(want.author, commit.author);
+        try testing.expectEqualStrings(want.subject, commit.subject);
+        try testing.expectEqualDeep(want.body, commit.body);
+        try testing.expect(std.mem.startsWith(u8, commit.hash, commit.short_hash));
+        try testing.expectEqual(@as(u8, 'T'), commit.date[10]);
+    }
+    try testing.expectEqualStrings("2020-09-13", commits[0].date[0..10]);
+}
+
+test "generate lists a commit with no message under Other in every format, with the hash its settings ask for" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    try temp.commit(no_message);
+    try temp.run(&.{ "update-ref", "refs/tags/v2.0.0", "HEAD" });
+    try temp.expectShell(
+        \\### Other
+        \\- (no message) (`HASH`)
+        \\## Other Changes
+        \\* (no message) (HASH)
+        \\          "description": "(no message)",
+        \\### Other
+        \\- (no message) (`HASH`)
+        \\### Other
+        \\- (no message)
+        \\
+    ,
+        \\show() { "$CHRONICLE" generate --quiet --dry-run "$@" | sed "s/$(git rev-parse --short HEAD)/HASH/"; }
+        \\show | grep -A2 '^### Other' | grep .
+        \\show --format github | grep -A2 '^## Other' | grep .
+        \\show --format json | grep '"description"'
+        \\show --full | grep -A2 '^### Other' | grep .
+        \\printf '[format]\nshow_hashes = false\n' > chronicle.toml
+        \\show | grep -A2 '^### Other' | grep .
+    );
+}
+
+test "a user's pattern does not match the words shown for a commit with no message" {
+    try expectListed("- (no message)\n", "[\"message\", \"no \", \"(\"]", &.{ "feat: a message board", no_message });
+}
+
+test "lint counts a commit with no message as invalid" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat: a");
+    try temp.commit(no_message);
+    try temp.expectShell("INVALID: HASH ()\nLinted 2 commits: 1 valid, 1 invalid\n",
+        \\"$CHRONICLE" lint 2>&1 | sed "s/$(git rev-parse --short HEAD)/HASH/" | grep -e INVALID -e Linted
+    );
+}
+
+test "generate --full dates a tag on a commit with no message, plain or annotated" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("## [v3] - 2022-03-04\n## [v2] - 2021-06-07\n## [v1] - 2020-01-02\n",
+        \\export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com
+        \\export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
+        \\commit() { git -c commit.gpgsign=false commit --quiet --allow-empty --allow-empty-message --no-verify "$@"; }
+        \\commit --date=2020-01-02T12:00:00Z -m 'feat: first' && git update-ref refs/tags/v1 HEAD
+        \\commit --date=2021-06-07T12:00:00Z -m '' && git update-ref refs/tags/v2 HEAD
+        \\commit --date=2022-03-04T12:00:00Z -m '' && git -c tag.gpgsign=false tag -a -m 'Version 3' v3
+        \\"$CHRONICLE" generate --full --quiet --dry-run | grep -a '^## '
+    );
+}
+
+test "showCommit returns the tagged commit alone for an annotated tag" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat: first");
+    try temp.run(&.{ "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "tag.gpgsign=false", "tag", "-a", "-m", "Version 1", "v1" });
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+
+    var commit = try repo.showCommit("v1");
+    defer commit.deinit(testing.allocator);
+    const head = try temp.read(&.{ "rev-parse", "HEAD" });
+    defer testing.allocator.free(head);
+    try testing.expectEqualStrings(std.mem.trim(u8, head, "\n"), commit.hash);
+}
+
+test "generate --full gives a tag on a small file with NUL bytes a placeholder date" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    // Read as fields between NUL bytes, the file has the fields of a commit from 1999.
+    try temp.expectShell("## [v2] - YYYY-MM-DD\n",
+        \\file=$(printf 'a\0b\0c\0001999-01-01T00:00:00Z\0feat: d\0e\0\n' | git hash-object -w --stdin)
+        \\git update-ref refs/tags/v2 "$file"
+        \\"$CHRONICLE" generate --full --quiet --dry-run | grep -a '^## \[v2'
+    );
+}
+
+test "a tag whose commit is missing is an error, not a tag with no date" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    try temp.commit("fix: second");
+    try temp.run(&.{ "update-ref", "refs/tags/v2.0.0", "HEAD" });
+    try temp.expectShell("",
+        \\hash=$(git rev-parse HEAD)
+        \\rm -f ".git/objects/$(echo "$hash" | cut -c1-2)/$(echo "$hash" | cut -c3-)"
+    );
+
+    var repo = try git.Git.initWithPath(testing.allocator, temp.path());
+    defer repo.deinit();
+    try testing.expectError(error.CommandFailed, repo.showCommit("v2.0.0"));
+    try testing.expectError(error.RefNotFound, repo.showCommit("no-such-tag"));
+    try temp.expectShell("exit 1\n",
+        \\"$CHRONICLE" generate --full --quiet --dry-run
+        \\echo "exit $?"
+    );
 }
