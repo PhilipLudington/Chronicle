@@ -552,6 +552,43 @@ test "generate --full fails when git cannot show a tag's date" {
     );
 }
 
+// A Debug or ReleaseSafe build overwrites freed memory, so only those two show a date read too late.
+test "generate --full heads each version with the date of its tag's commit" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("## [v2] - 2021-06-07\n## [v1] - 2020-01-02\n",
+        \\export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com
+        \\export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
+        \\commit() { git -c commit.gpgsign=false commit --quiet --allow-empty --no-verify "$@"; }
+        \\commit --date=2020-01-02T12:00:00Z -m 'feat: first' && git update-ref refs/tags/v1 HEAD
+        \\commit --date=2021-06-07T12:00:00Z -m 'fix: second' && git update-ref refs/tags/v2 HEAD
+        \\"$CHRONICLE" generate --full --quiet --dry-run | grep -a '^## '
+    );
+}
+
+test "preview prints every included commit whole, with its scope" {
+    const long_scope = "s" ** 70;
+    const long_description = "d" ** 600;
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{
+        "feat(ui): add a",
+        "feat(" ++ long_scope ++ "): add b",
+        "feat: " ++ long_description,
+        "fix(core): mend c",
+        "perf(db): speed up d",
+        "feat: WIP e",
+    }) |message| try temp.commit(message);
+
+    try temp.expectShell("### Added\n" ++
+        "- " ++ long_description ++ "\n" ++
+        "- (" ++ long_scope ++ ") add b\n" ++
+        "- (ui) add a\n\n" ++
+        "### Fixed\n- (core) mend c\n\n" ++
+        "### Other\n- (db) speed up d\n\n" ++
+        "Total: 6 commits (5 included, 1 excluded)\n", "\"$CHRONICLE\" preview --quiet");
+}
+
 test "generate --full gives a tag that names no commit a placeholder date" {
     var temp = try initLinkRepo();
     defer temp.deinit();

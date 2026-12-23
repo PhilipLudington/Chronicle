@@ -110,6 +110,8 @@ lists start from `.empty`, which both versions accept. `zig build test` now also
 
 **Status:** Open
 
+**Reviewed:** 2026-12-23 ce66dc43 (gaps 3, Philip 0)
+
 **System:** full changelog — `src/main.zig` `runFullGenerate`
 
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
@@ -120,6 +122,18 @@ overwrites freed memory, so the heading holds unreadable bytes. A ReleaseFast bu
 freed memory and is right only by luck. `runPreview` makes a similar mistake with `scope_buf`
 (`src/main.zig:853`, `869`, `885`), a buffer read after its block has ended; no wrong output was seen
 from it.
+
+**`preview`:** fixed here as well, because the Description names it as the same mistake
+(rule: this entry's Description)
+
+**A scope too long for `preview`'s buffer:** shown whole; today one of 62 characters or more is left
+out without a word (rule: DESIGN.md § Conventional Commit Parsing, "scope preserved"; code:
+`src/main.zig:869`). A line of 512 bytes or more is shown whole too, where today it is missing
+(rule: README.md § Usage, `preview`; code: `src/main.zig:872`)
+
+**`containsAnyPattern`:** the third place that reads a buffer after its block has ended, so it is fixed
+here too, with no change in what it matches (rule: this entry's Description; code:
+`src/changelog.zig:546`)
 
 **Steps to reproduce:**
 1. Build with `zig build`, and tag two commits in a scratch clone.
