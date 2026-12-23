@@ -665,6 +665,8 @@ test "a skip marker or a user's pattern hides a commit wherever it stands in the
         "feat: late ci marker\n\n" ++ filler ++ " [skip ci]",
         "feat: late pattern\n\n" ++ filler ++ " zebra",
         "feat: " ++ filler ++ " [skip changelog]",
+        "[skip ci] feat: marker before the type",
+        "fix(ui)[Skip Changelog]: marker after the scope",
         "feat: " ++ filler ++ " zebra",
     });
 }
