@@ -129,3 +129,90 @@ the 0.15.2 build of `main` at ce46359 does the same).
 
 **Found by:** the Builder on fix/bug-ch-v35u-zig-0-16, 2026-12-23, comparing the old and new builds'
 output.
+
+---
+
+## [ ] Bug CH-7PWX: `generate` reports success when git cannot be run
+
+**Status:** Open
+
+**Deferred:** after the next release — nothing is written or lost; the command only fails to say that it
+did nothing
+
+**System:** git errors — `src/git.zig` `getTags`, `src/main.zig` `runCommand`
+
+**Description:** `getTags` (`src/git.zig:128`) turns every `CommandFailed` into an empty list of tags,
+including when git is not installed. `runCommand` (`src/main.zig:98`, `104`) then ignores the
+`NoTagsFound` or `NoVersion` error that follows, so the program exits 0 having done nothing. A script or
+CI job reads that as success.
+
+**Steps to reproduce:**
+1. In a repository with a tag, run `PATH=/nonexist <path to>/chronicle generate --full`.
+2. Print the exit code.
+
+**Expected:** An error saying git could not be run, and a non-zero exit code.
+
+**Actual:** Exit code 0, and no changelog.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — code-reviewer; reviewer's evidence
+(a probe; the old 0.15.2 build does the same), not re-read.
+
+---
+
+## [ ] Bug CH-K27K: A tag named like a git option makes `generate` overwrite a file outside the repository
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a repository made to attack whoever runs Chronicle in it
+
+**System:** git arguments — `src/git.zig` `getCommits`, `showCommit`, `getCommitDiff`, `getPreviousTag`
+
+**Description:** A tag name is passed to `git log` and `git show` (`src/git.zig:204`, `218`) in a place
+where git still reads options. A tag named `--output=<path>` makes git write its log over that file, and
+the repository's author chose the commit messages in it. `git clone` copies such a tag. `showCommit`
+then panics, because git printed no commit. Putting `--end-of-options` before the revision, or refusing
+a ref that starts with `-`, closes the hole.
+
+**Steps to reproduce:**
+1. In a scratch repository with one commit, run `git update-ref 'refs/tags/--output=/tmp/pwned' HEAD`.
+2. Run `chronicle generate --full --dry-run`.
+
+**Expected:** No file is written outside the repository, and the program does not panic.
+
+**Actual:** `/tmp/pwned` holds the commit log, and the program panics at `src/git.zig:228` (exit 134).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
+the steps above with a scratch path.
+
+---
+
+## [ ] Bug CH-FEH5: `generate` writes through a symlinked `CHANGELOG.md` to a file outside the repository
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a repository made to attack whoever runs Chronicle in it
+
+**System:** changelog writing — `src/main.zig` `writeChangelog`, `runFullGenerate`
+
+**Description:** The default output file is opened through symlinks (`src/main.zig:555`, `586`). A
+repository that commits `CHANGELOG.md` as a link to a file elsewhere gets commit text written into that
+file, and `--full` replaces the whole file. When the target is a shell start-up file, that text can run
+as commands.
+
+**Steps to reproduce:**
+1. In a scratch repository with one tagged `feat:` commit, run
+   `echo original > /tmp/victim && ln -s /tmp/victim CHANGELOG.md`.
+2. Run `chronicle generate --full`, then `cat /tmp/victim`.
+
+**Expected:** The program refuses to write, and `/tmp/victim` still reads `original`.
+
+**Actual:** `/tmp/victim` holds the changelog, and `original` is gone.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-v35u-zig-0-16, 2026-12-23 — security-checker; verified by running
+the steps above with a scratch path.
