@@ -440,9 +440,9 @@ so a tagged file is never read as one. `Commit.displayDescription` in `src/chang
 
 ---
 
-## [ ] Bug CH-A556: A `fixup!` or `squash!` commit is listed when its subject has a type
+## [x] Bug CH-A556: A `fixup!` or `squash!` commit is listed when its subject has a type
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 83c6a79a (gaps 4, Philip 0)
 
@@ -482,6 +482,13 @@ colon, or as part of a type: `feat(wip): …`, `Squash migrations: …`, `Fix ty
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on Bug CH-7S32, 2026-12-23, by running the steps above.
+
+**Fix:** `parseConventionalCommit` in `src/parser.zig` also returns the type as written.
+`isExcludedTypeName` in `src/changelog.zig` says whether that type is one of the four plain words, or starts
+with `fixup! ` or `squash! `, and `matchesExclusionPattern` in `src/filter.zig` leaves such a commit out.
+`DESIGN.md`, `skill/SKILL.md` and the decision record say so.
+
+**Test:** `src/main_test.zig`
 
 ---
 

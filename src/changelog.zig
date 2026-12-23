@@ -78,6 +78,8 @@ pub const Commit = struct {
     issues: []const []const u8,
     /// The whole subject holds a skip marker. `description` lacks the type and scope, where one can stand.
     has_subject_skip_marker: bool = false,
+    /// The words where the type goes mark unfinished work, as in `wip: …` or `fixup! feat: …`.
+    has_excluded_type_name: bool = false,
 
     /// The words to print for this commit. Every output takes them from here.
     /// `description` stays empty for a commit with no message, so no filter can match words that are not
@@ -129,6 +131,7 @@ pub const Commit = struct {
             .breaking = self.breaking,
             .issues = issues,
             .has_subject_skip_marker = self.has_subject_skip_marker,
+            .has_excluded_type_name = self.has_excluded_type_name,
         };
     }
 
@@ -571,6 +574,12 @@ const subject_exclude_words = [_][]const u8{
     "typo",
 };
 
+/// What `git commit --fixup` and `--squash` write before the subject of the commit they mend.
+const autosquash_prefixes = [_][]const u8{
+    "fixup! ",
+    "squash! ",
+};
+
 /// Markers that exclude a commit wherever they stand in its message.
 const skip_markers = [_][]const u8{
     "[skip changelog]",
@@ -581,6 +590,19 @@ const skip_markers = [_][]const u8{
 /// For its body, use `hasSkipMarker`.
 pub fn shouldExcludeByMessage(subject: []const u8) bool {
     return containsAnyPattern(subject, &subject_exclude_words) or hasSkipMarker(subject);
+}
+
+/// Checks if the type of a subject, without its scope and `!`, excludes the commit.
+/// A word inside a longer type does not: `swipe: …` and `Squash migrations: …` are real work.
+pub fn isExcludedTypeName(type_name: []const u8) bool {
+    for (autosquash_prefixes) |prefix| {
+        if (std.ascii.startsWithIgnoreCase(type_name, prefix)) return true;
+    }
+    const trimmed = trimWhitespace(type_name);
+    for (subject_exclude_words) |word| {
+        if (std.ascii.eqlIgnoreCase(trimmed, word)) return true;
+    }
+    return false;
 }
 
 /// Checks if a text holds a marker that excludes its commit.
