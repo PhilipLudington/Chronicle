@@ -658,7 +658,7 @@ fn runInit() !void {
         \\# Scopes to exclude from the changelog
         \\exclude_scopes = []
         \\
-        \\# Patterns to exclude (case-insensitive substring match)
+        \\# Patterns to exclude (case-insensitive substring match in the description and the body)
         \\exclude_patterns = []
         \\
         \\[format]

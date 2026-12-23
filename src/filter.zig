@@ -28,7 +28,7 @@ pub const FilterConfig = struct {
     /// Scopes to exclude (e.g., "deps", "internal").
     exclude_scopes: []const []const u8 = &.{},
 
-    /// Custom patterns to exclude (case-insensitive substring match).
+    /// Custom patterns to exclude: a substring of the description or the body, in any letter case.
     exclude_patterns: []const []const u8 = &.{},
 
     /// Include merge commits (excluded by default: false).
@@ -138,31 +138,15 @@ pub const Filter = struct {
 
     /// Checks if the commit message matches any exclusion pattern.
     fn matchesExclusionPattern(self: *const Self, commit: Commit) bool {
-        // Check default patterns first
-        if (changelog.shouldExcludeByMessage(commit.description)) {
+        if (changelog.shouldExcludeByMessage(commit.description) or
+            changelog.containsAnyPattern(commit.description, self.config.exclude_patterns))
+        {
             return true;
         }
 
-        // Check body if present
-        if (commit.body) |body| {
-            if (changelog.shouldExcludeByMessage(body)) {
-                return true;
-            }
-        }
-
-        // Check custom patterns
-        if (self.config.exclude_patterns.len > 0) {
-            if (changelog.containsAnyPattern(commit.description, self.config.exclude_patterns)) {
-                return true;
-            }
-            if (commit.body) |body| {
-                if (changelog.containsAnyPattern(body, self.config.exclude_patterns)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
+        const body = commit.body orelse return false;
+        return changelog.hasSkipMarker(body) or
+            changelog.containsAnyPattern(body, self.config.exclude_patterns);
     }
 
     /// Checks if the scope is in the exclusion list.

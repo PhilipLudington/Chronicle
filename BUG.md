@@ -323,9 +323,9 @@ only when nothing has that name. `skill/SKILL.md` checks the link before it read
 
 ---
 
-## [ ] Bug CH-7S32: Exclude patterns miss text past 256 characters, and patterns with capital letters
+## [x] Bug CH-7S32: Exclude patterns miss text past 256 characters, and patterns with capital letters
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-23 8aa57170 (gaps 4, Philip 2)
 
@@ -367,6 +367,13 @@ are fixed here through one shared matcher. No setting reaches either of them tod
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on fix/bug-ch-3bkz-full-dates, 2026-12-23, by running the steps above.
+
+**Fix:** `containsAnyPattern` in `src/changelog.zig` searches the whole text, ignores the letter case of
+both sides, and skips an empty pattern. `src/highlights.zig` and `src/grouper.zig` now call it.
+`matchesExclusionPattern` in `src/filter.zig` searches a body only for the two skip markers and the
+user's patterns. `README.md`, `DESIGN.md`, `chronicle.toml` and `skill/SKILL.md` say where each looks.
+
+**Test:** `src/main_test.zig`, `src/highlights.zig`, `src/grouper.zig`
 
 ---
 

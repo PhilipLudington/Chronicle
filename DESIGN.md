@@ -116,7 +116,12 @@ Scopes are supported: `feat(ui): add toggle` → categorized under "Added" with 
 - `ci:` — CI/CD configuration
 - `build:` — build system changes
 - Merge commits
-- Messages containing: `wip`, `fixup`, `squash`, `typo`, `[skip changelog]`
+- Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
+- Commits with `[skip changelog]` or `[skip ci]` anywhere in the message
+
+Text matches in any letter case, and as part of a word. `exclude_patterns` in `chronicle.toml` adds
+patterns that match in the description and the body; an empty one is ignored.
+Why: `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`.
 
 ### Output Formats
 

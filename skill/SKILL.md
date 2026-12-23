@@ -388,7 +388,8 @@ For each commit, apply this regex to the subject line:
 - `test:` commits
 - `ci:` commits
 - `build:` commits
-- Commits containing: `wip`, `fixup`, `squash`, `typo`, `[skip changelog]`
+- Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
+- Commits with `[skip changelog]` or `[skip ci]` anywhere in the message
 - Merge commits (subject starting with "Merge ")
 
 ### Step F5: Detect Breaking Changes

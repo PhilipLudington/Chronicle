@@ -135,20 +135,7 @@ pub const HighlightGenerator = struct {
 
     /// Checks if description contains any major feature keywords.
     fn containsMajorFeatureKeyword(self: *const Self, description: []const u8) bool {
-        // Convert to lowercase for case-insensitive matching
-        var lower_buf: [512]u8 = undefined;
-        const len = @min(description.len, lower_buf.len);
-        for (description[0..len], 0..) |c, i| {
-            lower_buf[i] = std.ascii.toLower(c);
-        }
-        const lower = lower_buf[0..len];
-
-        for (self.criteria.major_feature_keywords) |keyword| {
-            if (std.mem.indexOf(u8, lower, keyword) != null) {
-                return true;
-            }
-        }
-        return false;
+        return changelog.containsAnyPattern(description, self.criteria.major_feature_keywords);
     }
 
     /// Generates a summary string for a highlight.

@@ -179,19 +179,9 @@ pub const Grouper = struct {
 
     /// Finds a keyword pattern match for a description.
     fn findKeywordMatch(self: *const Self, description: []const u8) ?[]const u8 {
-        // Convert description to lowercase for matching
-        var lower_buf: [512]u8 = undefined;
-        const len = @min(description.len, lower_buf.len);
-        for (description[0..len], 0..) |c, i| {
-            lower_buf[i] = std.ascii.toLower(c);
-        }
-        const lower = lower_buf[0..len];
-
         for (self.config.keyword_patterns) |pattern| {
-            for (pattern.keywords) |keyword| {
-                if (std.mem.indexOf(u8, lower, keyword) != null) {
-                    return pattern.group_name;
-                }
+            if (changelog.containsAnyPattern(description, pattern.keywords)) {
+                return pattern.group_name;
             }
         }
         return null;
