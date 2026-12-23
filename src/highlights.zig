@@ -369,6 +369,13 @@ test "HighlightGenerator respects disabled criteria" {
     try std.testing.expectEqual(@as(usize, 0), highlights.items.len);
 }
 
+test "HighlightGenerator finds a major feature keyword anywhere, in any letter case" {
+    const generator = HighlightGenerator.init(std.testing.allocator, .{ .major_feature_keywords = &.{ "Zebra", "lion" } });
+    try std.testing.expect(generator.containsMajorFeatureKeyword("a zebra"));
+    try std.testing.expect(generator.containsMajorFeatureKeyword("x" ** 600 ++ " LION"));
+    try std.testing.expect(!generator.containsMajorFeatureKeyword("a tiger"));
+}
+
 test "reasonToString returns correct strings" {
     try std.testing.expectEqualStrings("Breaking Change", reasonToString(.breaking_change));
     try std.testing.expectEqualStrings("Security Fix", reasonToString(.security_fix));

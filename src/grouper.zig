@@ -320,6 +320,16 @@ test "Grouper handles commits without scope" {
     try std.testing.expectEqual(@as(usize, 2), groups.get("").?.commits.items.len);
 }
 
+test "Grouper finds a keyword anywhere, in any letter case" {
+    const grouper = Grouper.init(std.testing.allocator, .{ .keyword_patterns = &.{
+        .{ .keywords = &.{"Zebra"}, .group_name = "stripes", .label = null },
+        .{ .keywords = &.{"lion"}, .group_name = "manes", .label = null },
+    } });
+    try std.testing.expectEqualStrings("stripes", grouper.findKeywordMatch("a zebra").?);
+    try std.testing.expectEqualStrings("manes", grouper.findKeywordMatch("x" ** 600 ++ " LION").?);
+    try std.testing.expectEqual(@as(?[]const u8, null), grouper.findKeywordMatch("a tiger"));
+}
+
 test "Grouper none strategy returns empty groups" {
     const allocator = std.testing.allocator;
 
