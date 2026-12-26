@@ -555,7 +555,7 @@ two reasons counts.
 
 **Status:** Open
 
-**Deferred:** after the next release — the Markdown it prints is right, and one version at a time works
+**Decided:** fixed now, not after the next release (Philip, 2026-12-25)
 
 **System:** full changelog — `src/main.zig` `runFullGenerate`
 
@@ -580,7 +580,7 @@ warning. DESIGN.md § 2 "Run Chronicle CLI" tells the skill to run `--format jso
 
 **Status:** Open
 
-**Deferred:** after the next release — a missing feature; output without these options is right
+**Decided:** fixed now, not after the next release (Philip, 2026-12-25)
 
 **System:** monorepo filtering — `src/main.zig` argument parsing, `src/monorepo.zig`
 
@@ -602,29 +602,118 @@ filters commits to one package.
 
 ---
 
-## [ ] Bug CH-8HQR: `refactor:` and `docs:` commits are left out, though DESIGN.md says they are listed
+## [x] Bug CH-8HQR: `refactor:` and `docs:` commits are left out, though DESIGN.md says they are listed
 
-**Status:** Open
+**Status:** Fixed
 
-**Deferred:** after the next release — README.md states what the program does, and a setting changes it
+**Reviewed:** 2026-12-25 eacc6ef4 (gaps 3, Philip 0)
+
+**Decided:** fixed now, not after the next release. The program keeps leaving both types out by default, and
+the documents change to say so (Philip, 2026-12-25)
 
 **System:** commit filter defaults — `src/filter.zig` `FilterConfig`, `isExcludedType`
 
 **Description:** The program leaves out `refactor:` and `docs:` commits unless `include_refactor` or
 `include_docs` is set. README.md § Supported Types says so too. DESIGN.md § Filtering does not name them
 among the types left out by default, and its example settings say `include_refactor` is on by default.
-`skill/SKILL.md` lists both types when the program is not installed. So does the comment in
-`chronicle.toml` and in the file `chronicle init` writes: it names only chore, test, ci and build. Which
-default is right has not been decided.
+`skill/SKILL.md` lists both types when the program is not installed. The comment in `chronicle.toml`, the
+same comment in the file `chronicle init` writes, and README.md § Features name only chore, test, ci and
+build.
+
+**Behavior:** the program does not change. `refactor:` and `docs:` commits are left out by default, and
+`include_refactor` and `include_docs` each turn one type on (Philip, 2026-12-25)
+
+**Section names:** when their setting is on, `refactor:` commits are listed under "Changed" and `docs:`
+commits under "Documentation" (code: `src/changelog.zig` `CommitType`)
+
+**The skill without the program:** it gives what the program gives. It leaves both types out and counts them
+in `excluded_breakdown` under `refactor` and `docs` (rule:
+`docs/decisions/2026-12-23-count-excluded-commits-by-reason.md`)
+
+**The two settings, without the program:** the skill reads `include_refactor` and `include_docs` from
+`chronicle.toml` and lists a type whose setting is `true` (rule:
+`docs/decisions/2026-12-25-leave-out-refactor-and-docs-commits.md`)
+
+**A commit with no type that changes only documents:** not part of this bug. The skill goes on listing it
+under "Documentation" (rule: README.md § Supported Types, a commit with no type is listed)
+
+**A second list of the types:** `CommitType.isExcludedByDefault` in `src/changelog.zig` lacks both types, and
+only its own test calls it. It goes away (builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor: two`.
 2. Run `chronicle preview`.
+3. Compare its last line with DESIGN.md § Filtering and § Configuration, README.md § Supported Types,
+   `skill/SKILL.md` § Step F4, `chronicle.toml` and the file `chronicle init` writes.
 
-**Expected:** The program and every document agree on whether the commit is listed. DESIGN.md says it is.
+**Expected:** "Total: 1 commits (0 included, 1 excluded)", and every document says that `refactor:` and
+`docs:` commits are left out by default.
+
+**Actual:** The program prints that line (checked 2026-12-25 with Zig 0.16.0). Of the documents, only
+README.md § Supported Types agrees with it.
+
+**Verified by:** the steps to reproduce above — answer key: Philip's decision,
+`docs/decisions/2026-12-25-leave-out-refactor-and-docs-commits.md`
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-25, by running the steps above.
+
+**Fix:** DESIGN.md, README.md § Features, `skill/SKILL.md`, `chronicle.toml` and the file that `chronicle init`
+writes (`src/main.zig`) say that both types are left out by default. The skill reads the two settings when the
+program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filter.zig` holds the only list.
+
+**Test:** `src/main_test.zig`
+
+---
+
+## [ ] Bug CH-EWNC: A breaking change is left out of the changelog when its type is
+
+**Status:** Open
+
+**Deferred:** after the next release — it waits for a decision, and a setting for the type lists the commit
+
+**System:** breaking changes — `src/filter.zig` `shouldInclude`, `isExcludedType`
+
+**Description:** The filter looks at a commit's type and never at its breaking mark. So `refactor!: …` or
+`chore!: …` is left out like any other commit of its type, and only the count of left-out commits hints at it.
+README.md § Features says Chronicle detects breaking changes, and DESIGN.md gives them a section. No document
+says what happens to a breaking commit of a left-out type. `skill/SKILL.md` § Step F4 does as the program does,
+so it changes with it.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor(api)!: remove the v1 endpoints`.
+2. Run `chronicle preview`.
+
+**Expected:** The breaking change is listed. This needs Philip's decision.
 
 **Actual:** "Total: 1 commits (0 included, 1 excluded)" (checked 2026-12-25 with Zig 0.16.0).
 
-**Verified by:** the steps to reproduce above — answer key: DESIGN.md § Filtering, or Philip's decision
+**Verified by:** the steps to reproduce above — answer key: Philip's decision
 
-**Found by:** the Builder on Bug CH-ERJK, 2026-12-25, by running the steps above.
+**Found by:** the Builder on Bug CH-8HQR, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-85R9: Without the program, the skill ignores most settings in `chronicle.toml`
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a project with its own settings and no program installed
+
+**System:** skill without the program — `skill/SKILL.md` § Fallback: Raw Git Mode
+
+**Description:** When the program is not installed, `skill/SKILL.md` § Step F4 reads only `include_refactor` and
+`include_docs`. It never reads the other `include_…` settings, `exclude_scopes` or `exclude_patterns`, and its
+list of reasons for `excluded_breakdown` has no `scope`. So it can list commits that the program leaves out.
+
+**Steps to reproduce:**
+1. In a scratch repository, write `exclude_scopes = ["deps"]` under `[filter]` in `chronicle.toml`, then commit
+   `feat: one` and `feat(deps): two`.
+2. Follow `skill/SKILL.md` § Fallback: Raw Git Mode.
+
+**Expected:** Only `one` is listed, as the program does.
+
+**Actual:** Both commits are listed (read from the skill's text on 2026-12-25; not run).
+
+**Verified by:** the steps to reproduce above — answer key: what the program lists for the same repository
+
+**Found by:** the Builder on Bug CH-8HQR, 2026-12-25, by reading § Fallback: Raw Git Mode.

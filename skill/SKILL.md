@@ -116,7 +116,7 @@ This outputs JSON with the following structure:
       }
     ],
     "Fixed": [...],
-    "Changed": [...]
+    "Performance": [...]
   },
   "stats": {
     "included": 8,
@@ -194,12 +194,12 @@ Changelog Draft for v1.0.0 (2026-01-19)
 Statistics:
 - Total commits analyzed: 25
 - Included in changelog: 12
-- Excluded: 13 (merge: 2, chore: 7, test: 3, ci: 1)
+- Excluded: 13 (merge: 2, refactor: 3, docs: 1, chore: 4, test: 2, ci: 1)
 
 By Section:
 - Added: 4 entries
 - Fixed: 5 entries
-- Changed: 3 entries
+- Performance: 3 entries
 
 Breaking Changes: 1
 - (api) Remove deprecated `oldMethod()` function
@@ -387,8 +387,8 @@ For each commit, apply this regex to the subject line:
 | feat | Added |
 | fix | Fixed |
 | perf | Performance |
-| refactor | Changed |
-| docs | Documentation |
+| refactor | Changed, when `include_refactor` is on |
+| docs | Documentation, when `include_docs` is on |
 | deprecate | Deprecated |
 | remove | Removed |
 | security | Security |
@@ -396,11 +396,20 @@ For each commit, apply this regex to the subject line:
 **A commit with an empty subject** has no message. List it under "Other" with the description
 `(no message)`, as Chronicle does. Do not exclude it.
 
+**Read the two settings that list more types:**
+```bash
+grep -E '^[[:space:]]*include_(refactor|docs)[[:space:]]*=[[:space:]]*true' chronicle.toml 2>/dev/null
+```
+A type is on only when this prints its line. No output means that both are off, as they are by default.
+
 **Filter out (exclude from changelog):**
+- `refactor:` commits, unless `include_refactor` is on
+- `docs:` commits, unless `include_docs` is on
 - `chore:` commits
 - `test:` commits
 - `ci:` commits
 - `build:` commits
+- A breaking commit of one of these types too, such as `chore!: …`, as Chronicle does
 - Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
 - Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
   `fixup! ` or `squash! `, such as `fixup! feat: …`. Keep a longer type that holds one of the words
@@ -447,14 +456,16 @@ Construct the same structure as Chronicle CLI would output:
       }
     ],
     "Fixed": [...],
-    "Changed": [...]
+    "Performance": [...]
   },
   "stats": {
     "included": 12,
     "excluded": 8,
     "excluded_breakdown": {
-      "chore": 4,
-      "test": 3,
+      "refactor": 2,
+      "docs": 1,
+      "chore": 3,
+      "test": 1,
       "ci": 1
     }
   }
@@ -464,7 +475,7 @@ Construct the same structure as Chronicle CLI would output:
 Count each excluded commit once in `excluded_breakdown`, under the first of these that applies:
 1. `merge`: a merge commit
 2. `pattern`: one of the four words, or a skip marker
-3. its type: `chore`, `test`, `ci` or `build`
+3. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`
 
 List them in that order, and leave out a reason with no commits.
 

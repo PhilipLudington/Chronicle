@@ -99,8 +99,8 @@ The CLI recognizes standard prefixes:
 | `feat:` | Added | `feat: add dark mode` |
 | `fix:` | Fixed | `fix: resolve crash on startup` |
 | `perf:` | Performance | `perf: optimize query speed` |
-| `refactor:` | Changed | `refactor: simplify auth flow` |
-| `docs:` | Documentation | `docs: update API reference` |
+| `refactor:` | Changed, when `include_refactor` is on | `refactor: simplify auth flow` |
+| `docs:` | Documentation, when `include_docs` is on | `docs: update API reference` |
 | `deprecate:` | Deprecated | `deprecate: old config format` |
 | `remove:` | Removed | `remove: legacy endpoint` |
 | `security:` | Security | `security: fix XSS vulnerability` |
@@ -115,6 +115,8 @@ Why: `docs/decisions/2026-12-23-list-commits-with-no-message.md`.
 ### Filtering
 
 **Excluded by default:**
+- `refactor:` — code changes that alter no behavior
+- `docs:` — documentation changes
 - `chore:` — dependency updates, formatting
 - `test:` — test additions/changes
 - `ci:` — CI/CD configuration
@@ -124,6 +126,10 @@ Why: `docs/decisions/2026-12-23-list-commits-with-no-message.md`.
 - Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
   `fixup! ` or `squash! `, such as `fixup! feat: …`
 - Commits with `[skip changelog]` or `[skip ci]` anywhere in the message
+
+Each type has a setting in `chronicle.toml` that lists its commits, such as `include_refactor = true` or
+`include_docs = true`. `refactor:` commits then go under "Changed", and `docs:` commits under "Documentation".
+Why: `docs/decisions/2026-12-25-leave-out-refactor-and-docs-commits.md`.
 
 Text matches in any letter case, and as part of a word. The four words count as a type only when they are
 all of it, and never as a scope: `swipe: …`, `Squash migrations: …` and `feat(wip): …` are listed.
@@ -227,8 +233,8 @@ remove = "Removed"
 security = "Security"
 
 [filter]
-# Include refactor in changelog (default: true)
-include_refactor = true
+# Include refactor in changelog (default: false)
+include_refactor = false
 
 # Include docs in changelog (default: false)
 include_docs = false
