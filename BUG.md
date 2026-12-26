@@ -551,9 +551,9 @@ two reasons counts.
 
 ---
 
-## [ ] Bug CH-TTJS: `generate --full` ignores `--format` and always prints Markdown
+## [x] Bug CH-TTJS: `generate --full` ignores `--format` and always prints Markdown
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-25 27290ea8 (gaps 8, Philip 3)
 
@@ -599,6 +599,13 @@ Philip was not asked again)
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
+
+**Fix:** `runGenerate` and `runFullGenerate` in `src/main.zig` both format a version through `formatEntry`,
+which goes by `--format`, and `Args.outputPath` says where each format goes. `src/format/github.zig` can put a
+heading above a version. `README.md`, `DESIGN.md`, `skill/SKILL.md` and the `--help` text say what each format
+does with `--full`.
+
+**Test:** `src/main_test.zig`
 
 ---
 

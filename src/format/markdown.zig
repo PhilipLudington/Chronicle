@@ -101,7 +101,7 @@ pub const MarkdownFormatter = struct {
 
         // If no content, add a note
         if (!has_content) {
-            try output.appendSlice(self.allocator, "\n_No significant changes in this release._\n");
+            try output.appendSlice(self.allocator, "\n" ++ changelog.no_changes_note ++ "\n");
         }
 
         return output.toOwnedSlice(self.allocator);
