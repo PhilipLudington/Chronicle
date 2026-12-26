@@ -377,7 +377,7 @@ git log --format="%H|%h|%s|%b|%an|%aI"
 
 For each commit, apply this regex to the subject line:
 ```
-^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([^)]+\))?(!)?:\s*(.+)$
+^(feat|fix|docs|style|refactor|perf|deprecate|remove|security|test|build|ci|chore|revert)(\([^)]+\))?(!)?:\s*(.+)$
 ```
 
 **Capture groups:**
@@ -403,9 +403,10 @@ For each commit, apply this regex to the subject line:
 
 **Read the two settings that list more types:**
 ```bash
-grep -E '^[[:space:]]*include_(refactor|docs)[[:space:]]*=[[:space:]]*true' chronicle.toml 2>/dev/null
+awk '/^[ \t]*\[/ { f = /^[ \t]*\[filter\]/ } f && /^[ \t]*include_(refactor|docs)[ \t]*=/' chronicle.toml 2>/dev/null
 ```
-A type is on only when this prints its line. No output means that both are off, as they are by default.
+A type is on only when the last line printed for it says `true`. No line for a type means that it is off, as it
+is by default. Settings outside `[filter]` do not count, and the command does not print them.
 
 **Filter out (exclude from changelog):**
 - `refactor:` commits, unless `include_refactor` is on
