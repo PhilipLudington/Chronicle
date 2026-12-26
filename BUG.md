@@ -555,12 +555,38 @@ two reasons counts.
 
 **Status:** Open
 
+**Reviewed:** 2026-12-25 27290ea8 (gaps 8, Philip 3)
+
 **Decided:** fixed now, not after the next release (Philip, 2026-12-25)
 
 **System:** full changelog — `src/main.zig` `runFullGenerate`
 
 **Description:** `runFullGenerate` calls the Markdown formatter whatever `--format` says, and prints no
 warning. DESIGN.md § 2 "Run Chronicle CLI" tells the skill to run `--format json` together with `--full`.
+
+**JSON for every version:** one object that holds a list, `{"versions": [ … ]}`. Each item is what
+`generate --format json` prints for one version, newest first, with its own `stats` (Philip, 2026-12-25)
+
+**Where JSON goes:** without `-o` and `--dry-run`, to `CHANGELOG.json`, with and without `--full`. The file
+holds only the new output, and `CHANGELOG.md` is not touched (Philip, 2026-12-25)
+
+**Where the GitHub format goes:** to the screen, and to a file only when `-o` names one (builder's choice;
+Philip was not asked again)
+
+**GitHub format for every version:** newest first, each under its own heading, such as
+`# v1.1.0 - 2026-12-25`. A version with nothing to list says `_No significant changes in this release._`
+(Philip, 2026-12-25)
+
+**`-o` with JSON or the GitHub format:** the named file is replaced, so a JSON file is valid (builder's choice)
+
+**Markdown:** every byte and every behavior stays, `-o` included (rule:
+`docs/decisions/2026-12-25-json-goes-to-its-own-file.md`)
+
+**Tags that are skipped or have no date:** as today, in every format (code: `src/main.zig` `runFullGenerate`)
+
+**A link that leads outside the repository:** refused for `CHANGELOG.json` too (rule: README.md § Usage)
+
+**`--group` and `--highlights`:** not part of this bug (Bug CH-JR5Z)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one` and tag it `v1.0.0`.
@@ -670,7 +696,7 @@ program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filt
 
 **Status:** Open
 
-**Deferred:** after the next release — it waits for a decision, and a setting for the type lists the commit
+**Decided:** fixed now, not after the next release. A breaking change is always listed (Philip, 2026-12-25)
 
 **System:** breaking changes — `src/filter.zig` `shouldInclude`, `isExcludedType`
 
@@ -684,7 +710,7 @@ so it changes with it.
 1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor(api)!: remove the v1 endpoints`.
 2. Run `chronicle preview`.
 
-**Expected:** The breaking change is listed. This needs Philip's decision.
+**Expected:** The breaking change is listed.
 
 **Actual:** "Total: 1 commits (0 included, 1 excluded)" (checked 2026-12-25 with Zig 0.16.0).
 
@@ -773,3 +799,56 @@ printed the changelog as if nothing were wrong (both checked 2026-12-25).
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-ch-8hqr, 2026-12-25 — code-reviewer; verified by running the steps above.
+
+---
+
+## [ ] Bug CH-JR5Z: `generate --full` ignores `--group` and `--highlights`
+
+**Status:** Open
+
+**Deferred:** after the next release — both are extras, off by default, and every commit is still listed
+
+**System:** full changelog — `src/main.zig` `runFullGenerate`
+
+**Description:** `runGenerate` groups commits by scope and adds highlights when asked. `runFullGenerate` does
+neither, and prints no warning. The settings for both in `chronicle.toml` are ignored in the same way.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat!: big` and tag it.
+2. Run `chronicle generate --dry-run --highlights`, then the same with `--full`.
+
+**Expected:** Both print a "Highlights" section.
+
+**Actual:** Only the first does. `--full --group` prints the same as `--full` alone (both checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: what plain `generate` prints for the same version
+
+**Found by:** the Builder on Bug CH-TTJS, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-MX23: The GitHub format leaves out chore, test, ci and build commits that a setting lists
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a setting that is off by default; the other formats list the commits
+
+**System:** GitHub format — `src/format/github.zig` `GitHubFormatter.format`
+
+**Description:** The GitHub format prints the types it knows under fixed sections, and `chore`, `test`, `ci`
+and `build` are in none of them. With `include_chore = true`, Markdown lists a `chore:` commit and the GitHub
+format does not. A breaking one is listed. Under `--full`, a version with only such commits says that it has
+no significant changes.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `chore: tidy` and tag it.
+2. Write `include_chore = true` under `[filter]` in `chronicle.toml`.
+3. Run `chronicle generate --dry-run --format github`.
+
+**Expected:** The commit is listed.
+
+**Actual:** It is not (checked 2026-12-25), and Markdown lists it under "Chore".
+
+**Verified by:** the steps to reproduce above — answer key: the commits that Markdown lists
+
+**Found by:** the Builder on Bug CH-TTJS, 2026-12-25, by running the steps above.
