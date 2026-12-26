@@ -347,7 +347,8 @@ This writes `CHANGELOG-core.md`, or `CHANGELOG-core.json` with `--format json`. 
 **Which commits are the package's.** The scope tells. These all belong to `core`, and the last one to `cli` too:
 `feat(core): …`, `feat(Core): …`, `feat(core/utils): …`, `feat(core,cli): …`. A commit with no scope belongs to
 no package, so it is left out. When no commit in the range belongs to the package, Chronicle writes nothing,
-lists the package names it found, and exits with code 1.
+lists the package names it found, and exits with code 1. When the package's only commits are ones Chronicle
+leaves out, such as `chore(core): …`, the entry says `_No significant changes in this release._`.
 
 When scopes hold a path, name its start in `chronicle.toml`. Then `feat(packages/core): …` belongs to `core`,
 and a scope without one of the prefixes belongs to no package:

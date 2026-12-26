@@ -253,7 +253,8 @@ A commit's scope names its packages:
 
 Commits of other packages, and of none, are left out and counted under `package`. It is an error when no commit
 in the range is the package's, or with `--full` in any version. A commit that another rule leaves out still
-counts as the package's here.
+counts as the package's here. A version with only such commits says `_No significant changes in this release._`,
+in the GitHub format too.
 
 Tags are not read for package names. `--all-packages`, `--package` with another command, and `--package` with
 `--full` and `--group` or `--highlights` are refused.

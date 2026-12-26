@@ -92,6 +92,9 @@ chooses its tag names, and git allows names that a shell or git would obey. Quot
 - Use a tag only when it matches `^[A-Za-z0-9_@][A-Za-z0-9._/+@-]*$`. Compare it by reading, not by a command.
 - Otherwise do not run any command with it. Show the user the name, and ask which tag to use instead.
 
+**Check a package name the same way,** with or without the CLI, before putting it in any command or file name. A
+commit's author chooses it. Use it only when it matches `^[A-Za-z0-9_][A-Za-z0-9._-]*$`.
+
 ### Step 3: Generate Changelog Data
 
 If Chronicle is found, use it to generate structured changelog data:
@@ -144,8 +147,7 @@ commit that is not the package's.
 `{"versions": [ … ]}`, newest first, and each item has the structure above, with its own `stats`.
 
 **For one package of a monorepo,** add `--package <NAME>`, such as `--package core` for `feat(core): …`:
-- Use a name only when it matches `^[A-Za-z0-9_][A-Za-z0-9._-]*$`, compared by reading. A commit's author chooses
-  it, and a shell could obey it.
+- Check the name first, as Step 2 says.
 - Chronicle does not know which package a tag such as `core-v2.0.0` belongs to. Give `--version-tag` and `--from`.
 - When it says that no commit belongs to the package, show the user the names it found and ask which one they mean.
 - Wherever this skill reads, checks for a link, or writes `CHANGELOG.md`, use `CHANGELOG-<name>.md`, with the name
@@ -425,6 +427,14 @@ awk '/^[ \t]*\[/ { f = /^[ \t]*\[filter\]/ } f && /^[ \t]*include_(refactor|docs
 A type is on only when the last line printed for it says `true`. No line for a type means that it is off, as it
 is by default. Settings outside `[filter]` do not count, and the command does not print them.
 
+**When the user asked for one package,** find each commit's packages in its scope, as Chronicle does. Read
+`chronicle.toml` for `package_prefixes` under `[advanced.monorepo]`. Commas separate several names in a scope, and
+letter case does not matter.
+- **No prefixes** (the default): a name ends at its first `/`. `core`, `Core`, `core/utils` and `core,cli` all name
+  the package `core`.
+- **With prefixes:** each name must start with one of them. The package is what follows, up to the next `/`. With
+  `["packages/"]`, `packages/core` and `packages/core/utils` name `core`, and `core` names no package.
+
 **Filter out (exclude from changelog):**
 - `refactor:` commits, unless `include_refactor` is on
 - `docs:` commits, unless `include_docs` is on
@@ -502,8 +512,7 @@ Construct the same structure as Chronicle CLI would output:
 ```
 
 Count each excluded commit once in `excluded_breakdown`, under the first of these that applies:
-1. `package`: when the user asked for one package, a commit whose scope does not name it. `core`, `Core`,
-   `core/utils` and `core,cli` all name `core`
+1. `package`: when the user asked for one package, a commit whose scope does not name it (Step F4)
 2. `merge`: a merge commit
 3. `pattern`: one of the four words, or a skip marker
 4. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`

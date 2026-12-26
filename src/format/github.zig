@@ -22,9 +22,11 @@ pub const GitHubConfig = struct {
     /// Show commit hashes.
     show_hashes: bool = true,
 
-    /// Start with a heading that names the version, and say so when the version lists no commit.
-    /// For output that holds more than one version.
+    /// Start with a heading that names the version. For output that holds more than one version.
     show_version: bool = false,
+
+    /// Say so when the version lists no commit, instead of printing nothing.
+    note_no_changes: bool = false,
 };
 
 /// GitHub releases formatter.
@@ -70,7 +72,7 @@ pub const GitHubFormatter = struct {
         try self.appendSection(&output, entry, "Documentation", &[_]CommitType{.docs});
         try self.appendSection(&output, entry, "Other Changes", &[_]CommitType{ .refactor, .security, .deprecate, .remove, .unknown });
 
-        if (self.config.show_version and output.items.len == heading_len) {
+        if (self.config.note_no_changes and output.items.len == heading_len) {
             try output.appendSlice(self.allocator, changelog.no_changes_note ++ "\n");
         }
 

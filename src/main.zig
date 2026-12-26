@@ -515,6 +515,7 @@ fn formatEntry(
             .previous_version = from_ref,
             .repo_url = cfg.repository.url,
             .show_version = args.full,
+            .note_no_changes = args.full or args.package != null,
         }),
     };
 }
