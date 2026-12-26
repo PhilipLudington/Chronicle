@@ -859,3 +859,33 @@ no significant changes.
 **Verified by:** the steps to reproduce above — answer key: the commits that Markdown lists
 
 **Found by:** the Builder on Bug CH-TTJS, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-ZD5F: `generate --full` puts a pre-release above its release, and lists its commits under the release
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a pre-release tag or a release from another branch; no commit is lost
+
+**System:** version order — `src/git.zig` `getTags`, `getPreviousTag`, `src/main.zig` `runFullGenerate`
+
+**Description:** `--full` sorts the tags with git's `version:refname`, which puts `v1.0.0-rc1` above `v1.0.0`.
+It then starts each version at the next tag in that list. So the pre-release is empty, and its commits are
+listed under the release. Plain `generate` starts at the nearest earlier tag in the history instead, so the
+two can disagree. A hotfix release from another branch also makes them disagree (reported by the reviewer).
+README.md § JSON says that the two can differ. This holds in every format, and is older than Bug CH-TTJS.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: a` and tag it `v0.9.0`, commit `feat: b` and tag it `v1.0.0-rc1`, then
+   commit `fix: c` and tag it `v1.0.0`.
+2. Run `chronicle generate --full --dry-run`.
+3. Run `chronicle generate --version-tag v1.0.0 --dry-run`.
+
+**Expected:** `v1.0.0` comes first and lists `c`, as step 3 prints it. `v1.0.0-rc1` comes next and lists `b`.
+
+**Actual:** `v1.0.0-rc1` comes first with no changes, and `v1.0.0` lists `b` and `c` (checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-ttjs, 2026-12-25 — code-reviewer; verified by running the steps above.
