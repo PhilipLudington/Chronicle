@@ -599,3 +599,32 @@ filters commits to one package.
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-8HQR: `refactor:` and `docs:` commits are left out, though DESIGN.md says they are listed
+
+**Status:** Open
+
+**Deferred:** after the next release — README.md states what the program does, and a setting changes it
+
+**System:** commit filter defaults — `src/filter.zig` `FilterConfig`, `isExcludedType`
+
+**Description:** The program leaves out `refactor:` and `docs:` commits unless `include_refactor` or
+`include_docs` is set. README.md § Supported Types says so too. DESIGN.md § Filtering does not name them
+among the types left out by default, and its example settings say `include_refactor` is on by default.
+`skill/SKILL.md` lists both types when the program is not installed. So does the comment in
+`chronicle.toml` and in the file `chronicle init` writes: it names only chore, test, ci and build. Which
+default is right has not been decided.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor: two`.
+2. Run `chronicle preview`.
+
+**Expected:** The program and every document agree on whether the commit is listed. DESIGN.md says it is.
+
+**Actual:** "Total: 1 commits (0 included, 1 excluded)" (checked 2026-12-25 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: DESIGN.md § Filtering, or Philip's decision
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-25, by running the steps above.
