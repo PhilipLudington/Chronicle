@@ -1083,3 +1083,84 @@ The code does the same for security fixes, deprecations and performance.
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-ch-9ebh, 2026-12-25 — code-reviewer; verified by running the steps above.
+
+---
+
+## [ ] Bug CH-VYCM: `--group` leaves grouped commits out of the GitHub format
+
+**Status:** Open
+
+**Deferred:** after the next release — grouping is off by default, and the other formats list the commits
+
+**System:** GitHub format — `src/format/github.zig` `appendBreakingChanges`, `appendSection`
+
+**Description:** With `--group`, two or more commits of one section with the same scope move into a group. The
+GitHub format reads only the commits outside the groups, so it leaves the others out without a word, breaking
+changes included. `included` in the terminal's line still counts them.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core)!: big`, `feat(core): small` and `fix: lone`, and tag the last commit.
+2. Run `chronicle generate --dry-run --group --format github`.
+
+**Expected:** All three commits are listed.
+
+**Actual:** Only `lone` is (checked 2026-12-25). Markdown and JSON list all of them.
+
+**Verified by:** the steps to reproduce above — answer key: the commits that Markdown lists
+
+**Found by:** the Builder on Bug CH-EWNC, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-UDF6: A line of text that starts with "BREAKING CHANGE" marks a commit as breaking
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a body that writes about breaking changes in capital letters
+
+**System:** breaking changes — `src/parser.zig` `hasBreakingChangeFooter`
+
+**Description:** The program takes a line of the body for a footer when `BREAKING CHANGE` or `BREAKING-CHANGE` is
+followed by a colon or by a space. The Conventional Commits specification asks for a colon and a space, or a space
+and `#`. So a sentence that happens to wrap before those words marks its commit as breaking. A `docs:` commit with
+such a sentence is also listed, since a breaking change is listed whatever its type. The skill's command in
+`skill/SKILL.md` § Step F5 does the same, so it changes with the program.
+
+**Steps to reproduce:**
+1. In a scratch repository, make a commit with the subject `docs: explain`, whose body has a line that starts with
+   `BREAKING CHANGE footer`, and tag it.
+2. Run `chronicle generate --dry-run`.
+
+**Expected:** The commit is not marked as breaking, so it is left out like any other `docs:` commit.
+
+**Actual:** It is listed as `**BREAKING** explain` (checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: the footer rules at conventionalcommits.org
+
+**Found by:** the Builder on Bug CH-EWNC, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-7GGZ: DESIGN.md gives breaking changes a section of their own in Markdown, and the program does not
+
+**Status:** Open
+
+**Deferred:** after the next release — every breaking change is listed and marked; only its place differs
+
+**System:** Markdown format — `src/format/markdown.zig` `format`, DESIGN.md § Conventional Commit Parsing
+
+**Description:** DESIGN.md's table puts `feat!:` under "Breaking Changes", and its Markdown example shows that
+section. The program lists a breaking change under its type's section, marked `**BREAKING**`. Only the GitHub format
+has the section. Which of the two is right for Markdown is for Philip to say.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat!: new config format` and tag it.
+2. Run `chronicle generate --dry-run`.
+
+**Expected:** DESIGN.md and the program agree on where the commit is listed.
+
+**Actual:** It is under "Added" (checked 2026-12-25), and DESIGN.md says "Breaking Changes".
+
+**Verified by:** the steps to reproduce above — answer key: Philip's decision
+
+**Found by:** the plan review of Bug CH-EWNC, 2026-12-25; verified by reading DESIGN.md and running the program.
