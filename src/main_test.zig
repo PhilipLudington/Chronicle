@@ -1129,3 +1129,295 @@ test "the skill's command reads the refactor and docs settings as the program do
         \\END
     );
 }
+
+/// Commits and tags v1 (a feature), v2 (nothing to list) and v3 (a fix, and one commit left out).
+const three_versions =
+    \\export GIT_AUTHOR_NAME=Test GIT_AUTHOR_EMAIL=test@example.com
+    \\export GIT_COMMITTER_NAME=Test GIT_COMMITTER_EMAIL=test@example.com
+    \\commit() { git -c commit.gpgsign=false commit --quiet --allow-empty "$@"; }
+    \\commit --date=2020-01-02T12:00:00Z -m 'feat: first' && git update-ref refs/tags/v1 HEAD
+    \\commit --date=2021-06-07T12:00:00Z -m 'chore: second' && git update-ref refs/tags/v2 HEAD
+    \\commit --date=2022-03-04T12:00:00Z -m 'docs: third'
+    \\commit --date=2022-03-04T12:00:00Z -m 'fix(ui): fourth' && git update-ref refs/tags/v3 HEAD
+;
+
+/// A git that says it does not know the range of the versions in `skipped`, and is the real one otherwise.
+/// Chronicle skips such a version.
+const git_that_skips =
+    \\mkdir ../bin
+    \\cat > ../bin/git <<END
+    \\#!/bin/sh
+    \\case "\$1 \$*" in log*) for ref in \$skipped; do case " \$* " in *" \$ref "*|*"..\$ref "*)
+    \\  echo "fatal: bad revision '\$ref'" >&2; exit 128;; esac; done;; esac
+    \\exec "$(command -v git)" "\$@"
+    \\END
+    \\chmod +x ../bin/git
+;
+
+/// The parts of `generate --full --format json` that name a version and count its commits.
+const JsonVersions = struct {
+    versions: []const struct {
+        version: []const u8,
+        date: []const u8,
+        stats: struct { included: usize, excluded: usize, excluded_breakdown: std.json.ArrayHashMap(usize) },
+    },
+};
+
+test "generate --full --format json prints one document that holds every version" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("", three_versions);
+    var result = try temp.shell("\"$CHRONICLE\" generate --full --quiet --dry-run --format json");
+    defer result.deinit(testing.allocator);
+    errdefer std.debug.print("stdout: {s}\n", .{result.stdout});
+    try testing.expectEqual(@as(?u8, 0), result.exit_code);
+
+    const parsed = try std.json.parseFromSlice(JsonVersions, testing.allocator, result.stdout, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const wanted = [_]struct { version: []const u8, date: []const u8, included: usize, excluded: usize, reason: []const u8 }{
+        .{ .version = "v3", .date = "2022-03-04", .included = 1, .excluded = 1, .reason = "docs" },
+        .{ .version = "v2", .date = "2021-06-07", .included = 0, .excluded = 1, .reason = "chore" },
+        .{ .version = "v1", .date = "2020-01-02", .included = 1, .excluded = 0, .reason = "" },
+    };
+    try testing.expectEqual(wanted.len, parsed.value.versions.len);
+    for (wanted, parsed.value.versions) |want, got| {
+        try testing.expectEqualStrings(want.version, got.version);
+        try testing.expectEqualStrings(want.date, got.date);
+        try testing.expectEqual(want.included, got.stats.included);
+        try testing.expectEqual(want.excluded, got.stats.excluded);
+        try testing.expectEqual(want.excluded, got.stats.excluded_breakdown.map.get(want.reason) orelse 0);
+    }
+}
+
+test "generate --full --format json lists each version as the plain command prints it" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("", three_versions);
+    // Only the date differs: the plain command gives today's.
+    try temp.expectShell("same\n",
+        \\no_date() { sed 's/^  "date": .*/  "date": X/'; }
+        \\one() { "$CHRONICLE" generate --quiet --dry-run --format json --version-tag "$1" | no_date; }
+        \\printf '{\n  "versions": [\n%s,\n%s,\n%s\n  ]\n}\n' "$(one v3)" "$(one v2)" "$(one v1)" > ../wanted
+        \\"$CHRONICLE" generate --full --quiet --dry-run --format json | no_date | diff ../wanted - && echo same
+    );
+}
+
+test "generate --full --format github prints every version under its own heading" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("", three_versions);
+    const script =
+        \\"$CHRONICLE" generate --full --quiet --dry-run --format github |
+        \\  sed -e "s/$(git rev-parse v3)/LONG/; s/$(git rev-parse --short v3)/HASH/; s/$(git rev-parse v1)/LONG/; s/$(git rev-parse --short v1)/HASH/"
+    ;
+    try temp.expectShell(
+        \\# v3 - 2022-03-04
+        \\
+        \\## Bug Fixes
+        \\
+        \\* **ui:** fourth (HASH) by @Test
+        \\
+        \\# v2 - 2021-06-07
+        \\
+        \\_No significant changes in this release._
+        \\
+        \\# v1 - 2020-01-02
+        \\
+        \\## Features
+        \\
+        \\* first (HASH) by @Test
+        \\
+    , script);
+
+    try temp.expectShell("", "printf '[repository]\\nurl = \"https://example.com/r\"\\n' > chronicle.toml");
+    try temp.expectShell(
+        \\# v3 - 2022-03-04
+        \\
+        \\## Bug Fixes
+        \\
+        \\* **ui:** fourth ([HASH](https://example.com/r/commit/LONG)) by @Test
+        \\
+        \\
+        \\**Full Changelog**: https://example.com/r/compare/v2...v3
+        \\
+        \\# v2 - 2021-06-07
+        \\
+        \\_No significant changes in this release._
+        \\
+        \\**Full Changelog**: https://example.com/r/compare/v1...v2
+        \\
+        \\# v1 - 2020-01-02
+        \\
+        \\## Features
+        \\
+        \\* first ([HASH](https://example.com/r/commit/LONG)) by @Test
+        \\
+    , script);
+}
+
+test "generate --format github prints no version heading for one version" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("", three_versions);
+    try temp.expectShell("## Features\n\n\n",
+        \\"$CHRONICLE" generate --quiet --dry-run --format github --version-tag v1 | grep -v '^\*'
+        \\"$CHRONICLE" generate --quiet --dry-run --format github --version-tag v2
+    );
+}
+
+test "generate --full leaves a skipped version out of every format, wherever it stands" {
+    const cases = [_]struct { skipped: []const u8, listed: []const []const u8 }{
+        .{ .skipped = "v3", .listed = &.{ "v2", "v1" } },
+        .{ .skipped = "v2", .listed = &.{ "v3", "v1" } },
+        .{ .skipped = "v1", .listed = &.{ "v3", "v2" } },
+        .{ .skipped = "v1 v2 v3", .listed = &.{} },
+    };
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("", three_versions);
+    try temp.expectShell("", git_that_skips);
+    for (cases) |case| {
+        const full = try std.fmt.allocPrint(
+            testing.allocator,
+            "export skipped='{s}'; PATH=\"$(cd .. && pwd)/bin:$PATH\" \"$CHRONICLE\" generate --full --quiet --dry-run --format",
+            .{case.skipped},
+        );
+        defer testing.allocator.free(full);
+        errdefer std.debug.print("skipped: {s}\n", .{case.skipped});
+
+        const json_script = try std.fmt.allocPrint(testing.allocator, "{s} json", .{full});
+        defer testing.allocator.free(json_script);
+        var result = try temp.shell(json_script);
+        defer result.deinit(testing.allocator);
+        const parsed = try std.json.parseFromSlice(JsonVersions, testing.allocator, result.stdout, .{ .ignore_unknown_fields = true });
+        defer parsed.deinit();
+        try testing.expectEqual(case.listed.len, parsed.value.versions.len);
+        for (case.listed, parsed.value.versions) |want, got| try testing.expectEqualStrings(want, got.version);
+
+        const headings = try std.mem.join(testing.allocator, "\n", case.listed);
+        defer testing.allocator.free(headings);
+        const expected = try std.fmt.allocPrint(testing.allocator, "{s}{s}", .{ headings, if (case.listed.len > 0) "\n" else "" });
+        defer testing.allocator.free(expected);
+        const github_script = try std.fmt.allocPrint(testing.allocator, "{s} github | sed -n 's/^# \\(v.\\) - .*/\\1/p'", .{full});
+        defer testing.allocator.free(github_script);
+        try temp.expectShell(expected, github_script);
+        const markdown_script = try std.fmt.allocPrint(testing.allocator, "{s} markdown | sed -n 's/^## \\[\\(v.\\)\\] - .*/\\1/p'", .{full});
+        defer testing.allocator.free(markdown_script);
+        try temp.expectShell(expected, markdown_script);
+    }
+}
+
+test "generate --full gives a tag on a file the placeholder date in JSON and in the GitHub format" {
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    try temp.expectShell("  \"date\": \"YYYY-MM-DD\",\n# v2 - YYYY-MM-DD\n",
+        \\git update-ref refs/tags/v2 "$(echo text | git hash-object -w --stdin)"
+        \\for format in json github; do "$CHRONICLE" generate --full --quiet --dry-run --format $format | grep YYYY; done
+    );
+}
+
+test "generate --full prints and writes the same Markdown as ever" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.expectShell("", three_versions);
+    try temp.expectShell(
+        \\# Changelog
+        \\
+        \\All notable changes to this project will be documented in this file.
+        \\
+        \\## [v3] - 2022-03-04
+        \\
+        \\### Fixed
+        \\
+        \\- **ui**: fourth
+        \\
+        \\## [v2] - 2021-06-07
+        \\
+        \\_No significant changes in this release._
+        \\
+        \\## [v1] - 2020-01-02
+        \\
+        \\### Added
+        \\
+        \\- first
+        \\
+        \\
+    ,
+        \\printf '[format]\nshow_hashes = false\n' > chronicle.toml
+        \\echo old > CHANGELOG.md; echo old > ../named.md
+        \\"$CHRONICLE" generate --full --quiet --dry-run
+        \\"$CHRONICLE" generate --full --quiet && "$CHRONICLE" generate --full --quiet -o ../named.md
+        \\"$CHRONICLE" generate --full --quiet --dry-run --format markdown | cmp - CHANGELOG.md && cmp CHANGELOG.md ../named.md
+    );
+}
+
+test "generate --format json writes only CHANGELOG.json, and replaces what it held" {
+    for (generate_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\echo mine > CHANGELOG.md; echo '{{"old": 1}}' > CHANGELOG.json
+            \\"$CHRONICLE" {s} --format json 2>&1 | grep -o 'to CHANGELOG.*'
+            \\"$CHRONICLE" {s} --format json --quiet --dry-run | cmp - CHANGELOG.json
+            \\cat CHANGELOG.md; ls
+            \\rm CHANGELOG.*; "$CHRONICLE" {s} --format json --quiet; ls
+        , .{ command, command, command });
+        defer testing.allocator.free(script);
+        try temp.expectShell("to CHANGELOG.json\nmine\nCHANGELOG.json\nCHANGELOG.md\nCHANGELOG.json\n", script);
+    }
+}
+
+test "generate --format github prints to the screen and writes no file" {
+    for (generate_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\echo mine > CHANGELOG.md
+            \\"$CHRONICLE" {s} --format github > ../printed 2> ../messages
+            \\grep -o 'first' ../printed; grep Wrote ../messages
+            \\"$CHRONICLE" {s} --format github --quiet --dry-run | cmp - ../printed
+            \\cat CHANGELOG.md; ls
+        , .{ command, command });
+        defer testing.allocator.free(script);
+        try temp.expectShell("first\nmine\nCHANGELOG.md\n", script);
+    }
+}
+
+test "generate -o replaces the named file with JSON or GitHub notes alone" {
+    for (generate_commands) |command| for ([_][]const u8{ "json", "github" }) |format| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\echo old > notes
+            \\"$CHRONICLE" {s} --format {s} -o notes 2>&1 | grep -o 'to notes'
+            \\"$CHRONICLE" {s} --format {s} --quiet --dry-run | cmp - notes; ls
+        , .{ command, format, command, format });
+        defer testing.allocator.free(script);
+        try temp.expectShell("to notes\nnotes\n", script);
+    };
+}
+
+test "generate refuses to write JSON or GitHub notes through a link that leads outside the repository" {
+    const cases = [_]struct { file: []const u8, options: []const u8 }{
+        .{ .file = "CHANGELOG.json", .options = "--format json" },
+        .{ .file = "notes", .options = "--format json -o notes" },
+        .{ .file = "notes", .options = "--format github -o notes" },
+    };
+    for (cases) |case| for (generate_commands) |command| {
+        var temp = try initLinkRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\ln -s ../outside.md {s}
+            \\"$CHRONICLE" {s} --quiet {s} 2>&1 | grep -o '^Error: .* outside the repository'
+            \\cat ../outside.md
+        , .{ case.file, command, case.options });
+        defer testing.allocator.free(script);
+        const expected = try std.fmt.allocPrint(
+            testing.allocator,
+            "Error: {s} leads through a link to a file outside the repository\noriginal\n",
+            .{case.file},
+        );
+        defer testing.allocator.free(expected);
+        try temp.expectShell(expected, script);
+    };
+}

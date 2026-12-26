@@ -20,9 +20,6 @@ pub const std_options: std.Options = .{
     .log_level = if (build_config.enable_logging) .debug else .info,
 };
 
-/// Where `generate` writes when `--output` is not given.
-const default_output_path = "CHANGELOG.md";
-
 /// Stands in a version's heading when its date is not known.
 const unknown_date = "YYYY-MM-DD";
 
@@ -59,6 +56,16 @@ const Args = struct {
         json,
         github,
     };
+
+    /// The file `generate` writes, or null when it prints to the screen.
+    fn outputPath(self: Args) ?[]const u8 {
+        if (self.dry_run) return null;
+        return self.output_path orelse switch (self.format) {
+            .markdown => "CHANGELOG.md",
+            .json => "CHANGELOG.json",
+            .github => null,
+        };
+    }
 };
 
 /// Zig 0.16 passes the arguments and the `std.Io` to main; Zig 0.15 passes nothing.
@@ -141,7 +148,7 @@ fn handleError(err: anyerror, args: Args) void {
             break :blk "Error: File not found.";
         },
         error.OutputOutsideRepository => std.fmt.bufPrint(&buf, "Error: {s} leads through a link to a file outside the repository, so nothing was written." ++
-            " Remove the link, or give the file's real path with --output.", .{args.output_path orelse default_output_path}) catch
+            " Remove the link, or give the file's real path with --output.", .{args.outputPath() orelse "The output path"}) catch
             "Error: The output path leads through a link to a file outside the repository, so nothing was written.",
         error.OutOfMemory => "Error: Out of memory.",
         error.ParseError => "Error: Failed to parse git output.",
@@ -393,29 +400,45 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     }
 
     // Format output using configuration
-    const md_config = cfg.toMarkdownConfig();
-    const output = switch (args.format) {
-        .markdown => try markdown.formatEntryWithConfig(allocator, &entry, md_config),
-        .json => try json.formatEntry(allocator, &entry, &stats),
-        .github => try github.formatEntryWithConfig(allocator, &entry, .{
-            .previous_version = from_ref,
-            .repo_url = cfg.repository.url,
-        }),
-    };
+    const output = try formatEntry(allocator, args, &cfg, &entry, &stats, from_ref);
     defer allocator.free(output);
 
     // Output
-    if (args.dry_run) {
+    const output_path = try checkedOutputPath(allocator, &git_repo, args) orelse {
         try stdout.writeAll(output);
-    } else {
-        const output_path = try checkedOutputPath(allocator, &git_repo, args);
-        try writeChangelog(allocator, output_path, output);
-        if (!args.quiet) {
-            var buf: [256]u8 = undefined;
-            const msg = std.fmt.bufPrint(&buf, "Wrote changelog to {s}\n", .{output_path}) catch "";
-            try stderr.writeAll(msg);
-        }
+        return;
+    };
+    // Only a Markdown changelog keeps its older versions; two JSON documents in one file are no JSON.
+    switch (args.format) {
+        .markdown => try writeChangelog(allocator, output_path, output),
+        .json, .github => try replaceFile(output_path, output),
     }
+    if (!args.quiet) {
+        var buf: [256]u8 = undefined;
+        const msg = std.fmt.bufPrint(&buf, "Wrote changelog to {s}\n", .{output_path}) catch "";
+        try stderr.writeAll(msg);
+    }
+}
+
+/// Formats one version in the format the user asked for. `from_ref` is the version before it.
+/// Caller owns the returned string.
+fn formatEntry(
+    allocator: std.mem.Allocator,
+    args: Args,
+    cfg: *const config.Config,
+    entry: *const changelog.ChangelogEntry,
+    stats: *const filter.FilterStats,
+    from_ref: ?[]const u8,
+) ![]u8 {
+    return switch (args.format) {
+        .markdown => markdown.formatEntryWithConfig(allocator, entry, cfg.toMarkdownConfig()),
+        .json => json.formatEntry(allocator, entry, stats),
+        .github => github.formatEntryWithConfig(allocator, entry, .{
+            .previous_version = from_ref,
+            .repo_url = cfg.repository.url,
+            .show_version = args.full,
+        }),
+    };
 }
 
 fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
@@ -469,12 +492,16 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
     defer full_output.deinit(allocator);
 
     // Add header
-    try full_output.appendSlice(allocator, "# Changelog\n\nAll notable changes to this project will be documented in this file.\n\n");
+    try full_output.appendSlice(allocator, switch (args.format) {
+        .markdown => "# Changelog\n\nAll notable changes to this project will be documented in this file.\n\n",
+        .json => "{\n  \"versions\": [",
+        .github => "",
+    });
 
     // Process tags from newest to oldest (they're already sorted newest first)
     const filter_config = cfg.toFilterConfig();
     const commit_filter = filter.Filter.init(filter_config);
-    const md_config = cfg.toMarkdownConfig();
+    var is_first = true; // a tag can be skipped, so its place in the list does not tell
 
     for (all_tags, 0..) |tag, i| {
         // Determine the previous tag (older version)
@@ -542,29 +569,39 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
         }
 
         // Format and append to full output
-        const entry_output = try markdown.formatEntryWithConfig(allocator, &entry, md_config);
+        const entry_output = try formatEntry(allocator, args, &cfg, &entry, &stats, from_ref);
         defer allocator.free(entry_output);
 
-        try full_output.appendSlice(allocator, entry_output);
-        try full_output.appendSlice(allocator, "\n");
+        switch (args.format) {
+            .markdown => {
+                try full_output.appendSlice(allocator, entry_output);
+                try full_output.appendSlice(allocator, "\n");
+            },
+            .json => {
+                try full_output.appendSlice(allocator, if (is_first) "\n" else ",\n");
+                try full_output.appendSlice(allocator, std.mem.trimEnd(u8, entry_output, "\n"));
+            },
+            .github => {
+                if (!is_first) try full_output.appendSlice(allocator, "\n");
+                try full_output.appendSlice(allocator, std.mem.trimEnd(u8, entry_output, "\n"));
+                try full_output.appendSlice(allocator, "\n");
+            },
+        }
+        is_first = false;
     }
+    if (args.format == .json) try full_output.appendSlice(allocator, "\n  ]\n}\n");
 
     // Output
-    if (args.dry_run) {
+    const output_path = try checkedOutputPath(allocator, &git_repo, args) orelse {
         try stdout.writeAll(full_output.items);
-    } else {
-        const output_path = try checkedOutputPath(allocator, &git_repo, args);
-
-        // For full regeneration, we overwrite the entire file
-        const file = try compat.createFile(output_path);
-        defer file.close();
-        try file.writeAll(full_output.items);
-
-        if (!args.quiet) {
-            var buf: [256]u8 = undefined;
-            const msg = std.fmt.bufPrint(&buf, "Wrote full changelog to {s}\n", .{output_path}) catch "";
-            try stderr.writeAll(msg);
-        }
+        return;
+    };
+    // For full regeneration, we overwrite the entire file
+    try replaceFile(output_path, full_output.items);
+    if (!args.quiet) {
+        var buf: [256]u8 = undefined;
+        const msg = std.fmt.bufPrint(&buf, "Wrote full changelog to {s}\n", .{output_path}) catch "";
+        try stderr.writeAll(msg);
     }
 }
 
@@ -573,16 +610,23 @@ fn dateOnly(iso_time: []const u8) []const u8 {
     return if (iso_time.len >= unknown_date.len) iso_time[0..unknown_date.len] else unknown_date;
 }
 
-/// Returns the file `generate` writes. Every changelog write takes its path from here: a link in the
-/// repository could lead the write to any file of the user's, and then this returns
-/// `error.OutputOutsideRepository`.
-fn checkedOutputPath(allocator: std.mem.Allocator, git_repo: *const git.Git, args: Args) ![]const u8 {
-    const path = args.output_path orelse default_output_path;
+/// Returns the file `generate` writes, or null when it prints to the screen. Every changelog write takes
+/// its path from here: a link in the repository could lead the write to any file of the user's, and then
+/// this returns `error.OutputOutsideRepository`.
+fn checkedOutputPath(allocator: std.mem.Allocator, git_repo: *const git.Git, args: Args) !?[]const u8 {
+    const path = args.outputPath() orelse return null;
     const work_tree = try git_repo.getWorkTree() orelse return path;
     defer allocator.free(work_tree);
 
     if (try output_path_mod.leavesRepository(allocator, path, work_tree)) return error.OutputOutsideRepository;
     return path;
+}
+
+/// Leaves the file with nothing but `content`. The path comes from `checkedOutputPath`.
+fn replaceFile(path: []const u8, content: []const u8) !void {
+    const file = try compat.createFile(path);
+    defer file.close();
+    try file.writeAll(content);
 }
 
 pub fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_content: []const u8) !void {
@@ -912,10 +956,11 @@ fn printHelp() void {
         \\    --version-tag <TAG>  Version for the changelog entry
         \\    --from <TAG>         Start of commit range (exclusive)
         \\    --to <TAG>           End of commit range (default: latest tag)
-        \\    -o, --output <PATH>  Output file (default: CHANGELOG.md)
+        \\    -o, --output <PATH>  Output file (default: CHANGELOG.md, or CHANGELOG.json for json;
+        \\                         github prints to stdout)
         \\    -f, --format <FMT>   Output format: markdown, json, github
         \\    --dry-run            Print to stdout instead of writing to file
-        \\    --full               Regenerate full changelog from all tags
+        \\    --full               Regenerate full changelog from all tags, in any format
         \\
         \\ADVANCED OPTIONS:
         \\    --group              Group commits by scope within sections

@@ -21,6 +21,10 @@ pub const GitHubConfig = struct {
 
     /// Show commit hashes.
     show_hashes: bool = true,
+
+    /// Start with a heading that names the version, and say so when the version lists no commit.
+    /// For output that holds more than one version.
+    show_version: bool = false,
 };
 
 /// GitHub releases formatter.
@@ -51,6 +55,13 @@ pub const GitHubFormatter = struct {
         var output = std.ArrayListUnmanaged(u8).empty;
         errdefer output.deinit(self.allocator);
 
+        if (self.config.show_version) {
+            for ([_][]const u8{ "# ", entry.version, " - ", entry.date, "\n\n" }) |part| {
+                try output.appendSlice(self.allocator, part);
+            }
+        }
+        const heading_len = output.items.len;
+
         // Group commits by type for GitHub-style sections
         try self.appendBreakingChanges(&output, entry);
         try self.appendSection(&output, entry, "Features", &[_]CommitType{.feat});
@@ -58,6 +69,10 @@ pub const GitHubFormatter = struct {
         try self.appendSection(&output, entry, "Performance Improvements", &[_]CommitType{.perf});
         try self.appendSection(&output, entry, "Documentation", &[_]CommitType{.docs});
         try self.appendSection(&output, entry, "Other Changes", &[_]CommitType{ .refactor, .security, .deprecate, .remove, .unknown });
+
+        if (self.config.show_version and output.items.len == heading_len) {
+            try output.appendSlice(self.allocator, changelog.no_changes_note ++ "\n");
+        }
 
         // Full Changelog comparison link
         if (self.config.repo_url) |repo_url| {

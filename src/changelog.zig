@@ -1,6 +1,9 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
+/// Stands under a version that lists no commit.
+pub const no_changes_note = "_No significant changes in this release._";
+
 /// Represents a conventional commit type parsed from the commit message prefix.
 pub const CommitType = enum {
     feat,

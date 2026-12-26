@@ -56,7 +56,7 @@ chronicle generate --version-tag 1.2.0
 # Preview without writing (stdout)
 chronicle generate --dry-run
 
-# Output as JSON (for tooling/skill consumption)
+# Write CHANGELOG.json (for tooling); add --dry-run to print it, as the skill does
 chronicle generate --format json
 
 # Regenerate entire changelog from all tags
@@ -78,13 +78,14 @@ Commands:
   preview      Show what would be included in next release
 
 Options:
-  -o, --output <file>       Output file (default: CHANGELOG.md)
+  -o, --output <file>       Output file (default: CHANGELOG.md, or CHANGELOG.json for json;
+                            github prints to stdout)
   -f, --format <format>     Output format: markdown, json, github
       --version-tag <tag>   Version for the entry (default: latest tag)
       --from <tag>          Start tag (default: previous tag)
       --to <ref>            End ref (default: HEAD)
       --dry-run             Print to stdout, don't write file
-      --full                Regenerate entire changelog
+      --full                Regenerate entire changelog, in any format
   -c, --config <file>       Config file (default: chronicle.toml)
   -q, --quiet               Suppress info messages
   -h, --help                Show help
@@ -216,12 +217,28 @@ Why: `docs/decisions/2026-12-23-count-excluded-commits-by-reason.md`.
 **Full Changelog**: https://github.com/user/repo/compare/v1.1.0...v1.2.0
 ```
 
+**Where each format goes** without `--output` and `--dry-run`:
+- Markdown goes to `CHANGELOG.md`: a new version above the older ones, or the whole file with `--full`.
+- JSON goes to `CHANGELOG.json`, which then holds only the new output.
+- The GitHub format goes to the screen.
+
+`--output` names another file. JSON and the GitHub format replace what it held.
+
+**`--full`** prints every version, newest first, in each format:
+- Markdown: the whole changelog, with its title.
+- JSON: `{"versions": [ … ]}`, where each item is the object above, with its own `stats` and the date of its tag's commit.
+- GitHub: each version under a heading such as `# v1.2.0 - 2026-01-19`. A version with nothing to list says
+  `_No significant changes in this release._`.
+
+Why: `docs/decisions/2026-12-25-json-goes-to-its-own-file.md`.
+
 ### Configuration
 
 Optional `chronicle.toml` in project root:
 
 ```toml
 [chronicle]
+# The program does not read this section yet: `output` does not change where any format goes.
 output = "CHANGELOG.md"
 repository = "https://github.com/username/repo"
 date_format = "%Y-%m-%d"
@@ -557,6 +574,8 @@ Parse the JSON output to get:
 - Version and date
 - Categorized commits with hashes, scopes, descriptions
 - Stats (included/excluded counts)
+
+With `--full`, these are in each item of the `versions` list.
 
 ### 3. If --raw flag, output CLI results directly
 

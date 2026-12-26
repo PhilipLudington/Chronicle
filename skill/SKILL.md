@@ -139,6 +139,12 @@ This outputs JSON with the following structure:
 markers and the user's own patterns), `scope`, or the commit's type. Its numbers add up to `excluded`. The
 total number of commits is `included` plus `excluded`.
 
+**For every version (`--full`),** run `chronicle generate --full --format json --dry-run`. It prints
+`{"versions": [ … ]}`, newest first, and each item has the structure above, with its own `stats`.
+
+Always give `--dry-run`: it prints the JSON for you to read. Without it, Chronicle writes the file
+`CHANGELOG.json` instead.
+
 ### Step 4: Enhance Vague Commit Descriptions
 
 After getting the JSON data, scan for vague commit descriptions that need enhancement.
@@ -319,7 +325,7 @@ The user may specify:
 - `--version-tag <TAG>`: Specific version to generate
 - `--from <TAG>`: Start of commit range
 - `--full`: Regenerate entire changelog from all tags
-- Output format: markdown (default), github (for releases)
+- Output format: markdown (default), github (for releases; Chronicle prints it, and writes a file only with `-o`)
 
 ## Fallback: Raw Git Mode
 
@@ -995,7 +1001,7 @@ Assistant: I'll generate the changelog for v2.0.0...
 ```
 User: Regenerate the entire changelog
 Assistant: I'll regenerate the complete changelog from all tags...
-[Uses: chronicle generate --full --dry-run]
+[Uses: chronicle generate --full --format json --dry-run]
 ```
 
 ### Preview unreleased changes

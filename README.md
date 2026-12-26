@@ -76,10 +76,11 @@ GENERATE OPTIONS:
     --version-tag <TAG>  Version for the changelog entry
     --from <TAG>         Start of commit range (exclusive)
     --to <TAG>           End of commit range (default: latest tag)
-    -o, --output <PATH>  Output file (default: CHANGELOG.md)
+    -o, --output <PATH>  Output file (default: CHANGELOG.md, or CHANGELOG.json for json;
+                         github prints to stdout)
     -f, --format <FMT>   Output format: markdown, json, github
     --dry-run            Print to stdout instead of writing to file
-    --full               Regenerate full changelog from all tags
+    --full               Regenerate full changelog from all tags, in any format
 
 ADVANCED OPTIONS:
     --group              Group commits by scope within sections
@@ -97,6 +98,15 @@ and exits with code 1. A repository with no tags is not a failure: `generate` sa
 code 0.
 
 ## Output Formats
+
+| Format | Written to, without `--output` | An existing file | With `--full` |
+|--------|--------------------------------|------------------|---------------|
+| `markdown` | `CHANGELOG.md` | The new version is added above the older ones; `--full` replaces the file | Every version |
+| `json` | `CHANGELOG.json` | Replaced | One object with a `versions` list |
+| `github` | The screen | With `--output`, replaced | Every version, each under a heading |
+
+`--dry-run` prints any format to the screen and writes nothing. No setting in `chronicle.toml` changes
+where the output goes.
 
 ### Markdown (default)
 
@@ -161,6 +171,26 @@ such as `chore`; the others count under `merge`, `pattern` (words such as `wip`,
 `exclude_patterns`) or `scope`. Each commit counts once, under the first that applies: merge, pattern,
 scope, type. A reason with no commits is not printed.
 
+With `--full`, the output is one object that lists every version, newest first. Each item has the shape
+above, with its own `stats` and the date of its tag's commit:
+
+```json
+{
+  "versions": [
+    { "version": "v1.0.0", "date": "2024-01-15", "sections": [...], "stats": {...} },
+    { "version": "v0.9.0", "date": "2023-12-01", "sections": [...], "stats": {...} }
+  ]
+}
+```
+
+In every format, `--full` starts each version at the next lower version number, and plain `generate` starts
+it at the nearest earlier tag in its history. After a pre-release or a release from another branch, the two
+can list different commits for one version.
+
+Without `--dry-run`, JSON goes to `CHANGELOG.json`, which then holds only the new output. So
+`generate --format json` replaces a file that `--full` wrote with one version, in the first shape above. Run
+`--full` again to get every version back.
+
 ### GitHub Releases
 
 Format suitable for GitHub release notes:
@@ -176,6 +206,10 @@ chronicle generate --dry-run --format github
 
 **Full Changelog**: https://github.com/user/repo/compare/v0.9.0...v1.0.0
 ```
+
+The notes are printed to the screen, and written to a file only when `--output` names one. With `--full`,
+every version is printed, newest first, under a heading such as `# v1.0.0 - 2024-01-15`. A version with
+nothing to list says `_No significant changes in this release._`.
 
 ## Configuration
 
