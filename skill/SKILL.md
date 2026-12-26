@@ -419,7 +419,7 @@ For each commit, apply this regex to the subject line:
 | chore, test, ci, build | Chore, Tests, CI, Build, for a breaking change only |
 
 **A breaking change is listed whatever its type,** as Chronicle does, also when the setting for its type is off.
-Step F5 says how to find one. The filters below that are not about the type still leave it out.
+Step F5 says how to find one. The other filters below still leave it out, unless they say otherwise.
 
 **A commit with an empty subject** has no message. List it under "Other" with the description
 `(no message)`, as Chronicle does. Do not exclude it.
