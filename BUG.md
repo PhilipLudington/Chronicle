@@ -613,6 +613,8 @@ does with `--full`.
 
 **Status:** Open
 
+**Reviewed:** 2026-12-25 961c4189 (gaps 19, Philip 8)
+
 **Decided:** fixed now, not after the next release (Philip, 2026-12-25)
 
 **System:** monorepo filtering — `src/main.zig` argument parsing, `src/monorepo.zig`
@@ -620,6 +622,52 @@ does with `--full`.
 **Description:** `src/main.zig` reads both options into `args.package` and `args.all_packages`, and nothing
 uses them. No command calls `src/monorepo.zig`'s filtering. README.md § Monorepo Support says `--package`
 filters commits to one package.
+
+**How much now:** `--package` works. `--all-packages` is an error that says it is not available yet, whatever
+else is given, and Bug CH-QXGD keeps it (Philip, 2026-12-25)
+
+**Where it writes:** without `-o`, to `CHANGELOG-<name>.md` or `CHANGELOG-<name>.json`; GitHub notes go to the
+screen. A name with anything but letters, digits, `.`, `_` and `-` is an error that asks for `-o` (Philip,
+2026-12-25). With `--dry-run` or GitHub notes no file name is needed, so any name will do (builder's choice)
+
+**With `-o`:** the named file, where Markdown adds the new version above the older ones (builder's choice)
+
+**A commit with no package:** left out (Philip, 2026-12-25)
+
+**Counting:** every commit that is not the package's counts as excluded under `package`, a reason checked before
+the others (Philip, 2026-12-25)
+
+**No commit of the package in the range:** an error that lists the package names found, nothing written, exit
+code 1 (Philip, 2026-12-25). With `--full`, only when no version has one. A commit that another rule leaves
+out, such as `chore(core): …`, still counts as the package's, so a version with only such commits says that it
+has no significant changes (builder's choices)
+
+**The list of names in that error:** sorted, at most 20 names, each cut at 60 characters, with control
+characters shown as `?` (builder's choice)
+
+**Which scopes are `core`:** `core`, `Core`, `core/utils`, and `core,cli`, which belongs to both packages
+(Philip, 2026-12-25). Spaces and empty parts around the commas are ignored. With `package_prefixes`, each part
+needs its own prefix. A prefix also matches in any letter case (builder's choices)
+
+**Letter case of the name:** `--package Core` and `--package core` give one file, one title and one `package`
+value, in small letters (builder's choice)
+
+**Package tags such as `core-v2.0.0`:** not in this change. README.md says to name them with `--version-tag` and
+`--from`, and that `--full` goes through every tag (Philip, 2026-12-25)
+
+**Refused with an error:** `--package` with `preview`, `lint` or `init`; with no name; with `--full` and `--group`
+or `--highlights`, until Bug CH-JR5Z is fixed (Philip, 2026-12-25). An empty name, and one that starts with `-`,
+count as no name (builder's choice)
+
+**What names the package:** the JSON's `package` field, and the title `# Changelog: core` of a new Markdown file.
+Version headings stay as they are (builder's choice)
+
+**With `--full`:** a version without the package's commits still appears (builder's choice)
+
+**The settings `enabled` and `per_package_changelogs`:** they go on doing nothing, and README.md says so
+(builder's choice)
+
+**Without the two options:** every byte of output stays (rule: README.md § Output Formats)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat(core): one` and `feat(cli): two`, and tag the last commit.
@@ -889,3 +937,40 @@ README.md § JSON says that the two can differ. This holds in every format, and 
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-ch-ttjs, 2026-12-25 — code-reviewer; verified by running the steps above.
+
+---
+
+## [ ] Bug CH-QXGD: `--all-packages` does not work yet
+
+**Status:** Open
+
+**Deferred:** after the next release — `--package`, once for each package, gives the same changelogs
+
+**System:** monorepo filtering — `src/main.zig` argument parsing, `src/monorepo.zig`
+
+**Description:** `--all-packages` was meant to generate the changelogs of all packages at once. Before Bug
+CH-9EBH's fix it was accepted and did nothing; since then it stops with an error that says it is not available
+yet. README.md and the `--help` text say the same.
+
+**Questions still open** (for Philip, before it is built):
+1. Does it write one file for each package, as `--package` does, or one file with a part for each package?
+2. What does `-o` mean with several packages: refused, or a folder?
+3. What do `--dry-run`, and the GitHub format, print to tell the packages apart?
+4. What shape has the JSON, on the screen and with `--full`?
+5. Where do commits with no package go: nowhere, into each package's changelog, or into a part of their own?
+6. Does a package get a changelog when a rule leaves out all of its commits?
+7. What does it do when no commit names a package, and with a package name that cannot be a file name?
+8. Does the setting `per_package_changelogs` turn it on?
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core): one` and `feat(cli): two`, and tag the last commit.
+2. Run `chronicle generate --all-packages`.
+
+**Expected:** A changelog for `core` and one for `cli`.
+
+**Actual:** Nothing is generated.
+
+**Verified by:** for each package, what `--package <name>` prints — answer key: that output, and Philip's
+answers to the questions above
+
+**Found by:** the plan review of Bug CH-9EBH, 2026-12-25; Philip chose to build it later.
