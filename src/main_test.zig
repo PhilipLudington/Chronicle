@@ -1201,16 +1201,33 @@ test "a breaking change of a type that is left out works with --group, --highlig
     );
 }
 
-test "what hides any commit but its type still hides a breaking change" {
+test "a plain word in the description hides a breaking change only when the user excludes it" {
+    const messages = [_][]const u8{
+        "feat!: remove swipe gestures", "chore(ui)!: a WIP", "feat!: fixup! b", "fix: squash c\n\nBREAKING CHANGE: d",
+        "docs!: typo",                  "feat: a swipe",
+    };
+    try expectListed("- typo\n- squash c\n- fixup! b\n- (ui) a WIP\n- remove swipe gestures\n", "[]", &messages);
+    const cases = .{
+        .{ "", "{\"included\":5,\"excluded\":1,\"excluded_breakdown\":{\"pattern\":1}}" },
+        .{ "exclude_patterns = [\"swipe\"]\\n", "{\"included\":4,\"excluded\":2,\"excluded_breakdown\":{\"pattern\":2}}" },
+        .{ "exclude_patterns = [\"wip\"]\\n", "{\"included\":3,\"excluded\":3,\"excluded_breakdown\":{\"pattern\":3}}" },
+    };
+    inline for (cases) |case| try expectStats(case[1], case[0], &messages);
+}
+
+test "what hides any commit but its type or a plain word in its description still hides a breaking change" {
     const cases = [_]struct { message: []const u8, reason: []const u8 }{
         .{ .message = "refactor!: a [skip changelog]", .reason = "pattern" },
         .{ .message = "refactor!: a\n\n[skip changelog]", .reason = "pattern" },
         .{ .message = "chore!: a [skip ci]", .reason = "pattern" },
         .{ .message = "chore!: a zebra", .reason = "pattern" },
         .{ .message = "docs: a zebra\n\nBREAKING CHANGE: b", .reason = "pattern" },
-        .{ .message = "chore!: a wip", .reason = "pattern" },
         .{ .message = "wip!: a", .reason = "pattern" },
-        .{ .message = "fixup! chore!: a", .reason = "pattern" },
+        .{ .message = "typo: a\n\nBREAKING CHANGE: b", .reason = "pattern" },
+        .{ .message = "fixup! feat!: a", .reason = "pattern" },
+        .{ .message = "squash! feat!: a", .reason = "pattern" },
+        .{ .message = "fixup! a\n\nBREAKING CHANGE: b", .reason = "pattern" },
+        .{ .message = "Squash! a\n\nBREAKING CHANGE: b", .reason = "pattern" },
         .{ .message = "chore(deps)!: a", .reason = "scope" },
         .{ .message = "Merge branch 'a'\n\nBREAKING CHANGE: b", .reason = "merge" },
     };
