@@ -105,19 +105,24 @@ This outputs JSON with the following structure:
 {
   "version": "v1.0.0",
   "date": "2026-01-19",
-  "sections": {
-    "Added": [
-      {
-        "description": "new feature description",
-        "hash": "abc1234",
-        "scope": "parser",
-        "breaking": false,
-        "issues": ["#123"]
-      }
-    ],
-    "Fixed": [...],
-    "Performance": [...]
-  },
+  "sections": [
+    {
+      "name": "Added",
+      "commits": [
+        {
+          "hash": "abc1234...",
+          "short_hash": "abc1234",
+          "type": "feat",
+          "scope": "parser",
+          "description": "new feature description",
+          "breaking": false,
+          "issues": ["#123"]
+        }
+      ]
+    },
+    { "name": "Fixed", "commits": [...] },
+    { "name": "Performance", "commits": [...] }
+  ],
   "stats": {
     "included": 8,
     "excluded": 7,
@@ -444,20 +449,25 @@ Construct the same structure as Chronicle CLI would output:
 {
   "version": "v1.1.0",
   "date": "2026-01-19",
-  "sections": {
-    "Added": [
-      {
-        "description": "add dark mode support",
-        "hash": "abc1234",
-        "scope": "ui",
-        "breaking": false,
-        "issues": ["#45"],
-        "author": "developer"
-      }
-    ],
-    "Fixed": [...],
-    "Performance": [...]
-  },
+  "sections": [
+    {
+      "name": "Added",
+      "commits": [
+        {
+          "hash": "abc1234...",
+          "short_hash": "abc1234",
+          "type": "feat",
+          "scope": "ui",
+          "description": "add dark mode support",
+          "author": "developer",
+          "breaking": false,
+          "issues": ["#45"]
+        }
+      ]
+    },
+    { "name": "Fixed", "commits": [...] },
+    { "name": "Performance", "commits": [...] }
+  ],
   "stats": {
     "included": 12,
     "excluded": 8,

@@ -51,7 +51,7 @@ chmod +x chronicle && mv chronicle ~/.local/bin/
 chronicle generate
 
 # Generate for specific version
-chronicle generate --version 1.2.0
+chronicle generate --version-tag 1.2.0
 
 # Preview without writing (stdout)
 chronicle generate --dry-run
@@ -80,7 +80,7 @@ Commands:
 Options:
   -o, --output <file>       Output file (default: CHANGELOG.md)
   -f, --format <format>     Output format: markdown, json, github
-  -v, --version <version>   Version string (default: latest tag)
+      --version-tag <tag>   Version for the entry (default: latest tag)
       --from <tag>          Start tag (default: previous tag)
       --to <ref>            End ref (default: HEAD)
       --dry-run             Print to stdout, don't write file
@@ -160,19 +160,24 @@ Why: `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`.
 {
   "version": "1.2.0",
   "date": "2026-01-19",
-  "sections": {
-    "added": [
-      {
-        "message": "Add dark mode toggle",
-        "hash": "a1b2c3d",
-        "scope": "ui",
-        "author": "username",
-        "issues": ["#123"]
-      }
-    ],
-    "fixed": [...],
-    "breaking": [...]
-  },
+  "sections": [
+    {
+      "name": "Added",
+      "commits": [
+        {
+          "hash": "a1b2c3d...",
+          "short_hash": "a1b2c3d",
+          "type": "feat",
+          "scope": "ui",
+          "description": "Add dark mode toggle",
+          "author": "username",
+          "breaking": false,
+          "issues": ["#123"]
+        }
+      ]
+    },
+    { "name": "Fixed", "commits": [...] }
+  ],
   "stats": {
     "included": 15,
     "excluded": 8,
@@ -452,7 +457,7 @@ User: /changelog 1.2.0
 
 Claude: I'll generate the changelog for v1.2.0.
 
-[Runs: chronicle generate --version 1.2.0 --format json --dry-run]
+[Runs: chronicle generate --version-tag 1.2.0 --format json --dry-run]
 
 The CLI found 23 commits (15 included, 8 excluded).
 Let me enhance the descriptions by checking the actual changes...
@@ -545,7 +550,7 @@ Run `which chronicle`. If not found, inform user:
 ### 2. Run Chronicle CLI
 
 ```bash
-chronicle generate --format json --dry-run [--version X.Y.Z] [--full]
+chronicle generate --format json --dry-run [--version-tag X.Y.Z] [--full]
 ```
 
 Parse the JSON output to get:
@@ -661,7 +666,7 @@ The CLI works standalone for CI/CD:
 # GitHub Actions example
 - name: Generate Changelog
   run: |
-    chronicle generate --version ${{ github.ref_name }}
+    chronicle generate --version-tag ${{ github.ref_name }}
     git add CHANGELOG.md
     git commit -m "chore: update changelog for ${{ github.ref_name }}"
 ```
