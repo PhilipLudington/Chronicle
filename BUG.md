@@ -758,6 +758,8 @@ program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filt
 
 **Status:** Open
 
+**Reviewed:** 2026-12-25 c758933d (gaps 5, Philip 0)
+
 **Decided:** fixed now, not after the next release. A breaking change is always listed (Philip, 2026-12-25)
 
 **System:** breaking changes — `src/filter.zig` `shouldInclude`, `isExcludedType`
@@ -767,6 +769,23 @@ program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filt
 README.md § Features says Chronicle detects breaking changes, and DESIGN.md gives them a section. No document
 says what happens to a breaking commit of a left-out type. `skill/SKILL.md` § Step F4 does as the program does,
 so it changes with it.
+
+**Behavior:** a breaking change is listed whatever its type, and whatever the setting for that type says.
+`[skip changelog]` and the user's own patterns still hide one (Philip, 2026-12-25)
+
+**What else still hides one:** the four plain words, `[skip ci]`, `exclude_scopes`, being a merge commit, and
+with `--package` another package's commit. Only the check of the type changes
+(rule: DESIGN.md § Filtering, and `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`)
+
+**Which commits are breaking:** those the program already marks, by `!` or by a footer in the body
+(code: `src/parser.zig` `parseRawCommit`, `hasBreakingChangeFooter`)
+
+**Where it is listed:** under its type's section, such as "Changed" or "Chore", marked `**BREAKING**` in Markdown
+and `"breaking": true` in JSON. The GitHub format puts it under "Breaking Changes"
+(code: `src/changelog.zig` `addCommit`, `src/format/github.zig` `appendBreakingChanges`)
+
+**The skill without the program:** it lists the same commits, and knows the same footers as the program
+(builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor(api)!: remove the v1 endpoints`.
