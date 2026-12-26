@@ -1058,3 +1058,38 @@ test "generate --format json counts a merge commit by its other reasons when mer
         \\{"included":1,"excluded":1,"excluded_breakdown":{"pattern":1}}
     , "include_merge_commits = true\\n", &.{ "Merge branch 'a'", "Merge branch 'wip'" });
 }
+
+test "refactor and docs commits are listed only when the setting for their type is on" {
+    const cases = [_]struct { settings: []const u8, expected: []const u8 }{
+        .{ .settings = "", .expected = "### Added\n- a\n" },
+        .{ .settings = "include_refactor = true\\n", .expected = "### Added\n- a\n### Changed\n- b\n" },
+        .{ .settings = "include_docs = true\\n", .expected = "### Added\n- a\n### Documentation\n- c\n" },
+        .{
+            .settings = "include_refactor = true\\ninclude_docs = true\\n",
+            .expected = "### Added\n- a\n### Changed\n- b\n### Documentation\n- c\n",
+        },
+    };
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{ "feat: a", "refactor: b", "docs: c" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    for (cases) |case| {
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\printf '[format]\nshow_hashes = false\n[filter]\n{s}' > chronicle.toml
+            \\"$CHRONICLE" generate --quiet --dry-run | grep -e '^###' -e '^- '
+        , .{case.settings});
+        defer testing.allocator.free(script);
+        try temp.expectShell(case.expected, script);
+    }
+}
+
+test "the file that init writes, and Chronicle's own, name every type that is left out by default" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    const comment = "# By default, refactor, docs, chore, test, ci, and build commits are excluded\n";
+    // The tests run in the project's folder, and a test's repository is four folders below it.
+    try temp.expectShell(comment ++ comment,
+        \\"$CHRONICLE" init > /dev/null
+        \\grep -h '^# By default' chronicle.toml ../../../../chronicle.toml
+    );
+}
