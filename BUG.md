@@ -850,7 +850,9 @@ list of reasons for `excluded_breakdown` has no `scope`. So it can list commits 
 **Description:** The filter calls a commit a merge when its description starts with `Merge ` or `Merge:`. The
 description is the text after the type and scope, so real work with a type is left out too. DESIGN.md
 § Filtering says only "Merge commits". Without the program, `skill/SKILL.md` § Step F4 looks at the start of
-the whole subject, so it lists such a commit.
+the whole subject, so it lists such a commit. A breaking change is hidden the same way: `refactor!: Merge the two
+parsers` is left out, although a breaking change is always listed since Bug CH-EWNC (/qa-review on
+fix/bug-ch-ewnc, 2026-12-26, by a probe).
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one` and tag it, then commit `fix: Merge duplicate rows into one`.
