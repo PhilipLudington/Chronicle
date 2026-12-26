@@ -496,6 +496,8 @@ with `fixup! ` or `squash! `, and `matchesExclusionPattern` in `src/filter.zig` 
 
 **Status:** Open
 
+**Reviewed:** 2026-12-25 0b34aa8a (gaps 5, Philip 1)
+
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
 **System:** changelog stats — `src/main.zig` `runGenerate`, `src/changelog.zig` `ChangelogEntry`
@@ -515,9 +517,16 @@ none (code: `src/main.zig` `runPreview`)
 **`total`:** not printed. Only `skill/SKILL.md` shows it, and its two examples drop it
 (rule: DESIGN.md § Output Formats; README.md § JSON)
 
-**Open question 1:** whether the JSON also prints `excluded_breakdown`, and if so whether it counts the
-left-out commits by type or by reason. DESIGN.md and one `skill/SKILL.md` example show it, README.md and the
-other example do not, and no document says where a merge commit, a skip marker, a pattern or a scope counts.
+**`excluded_breakdown`:** the JSON prints it, and it counts by reason. A commit left out for its type counts
+under that type, such as `chore`. The others count under `merge`, `pattern` or `scope`; the plain words, the
+skip markers and the user's patterns are all `pattern` (Philip, 2026-12-23)
+
+**A commit with two reasons:** counts once, under the first one the filter checks: merge, pattern, scope,
+type. So the numbers add up to `excluded` (code: `src/filter.zig` `shouldInclude`)
+
+**Names and order:** a type is spelled as the JSON's own `type` field spells it. The keys come in the order
+the filter checks, then the types in the order of `CommitType`. A reason with no commits is not printed, and
+the breakdown is `{}` when nothing was left out (builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one`, `chore: two` and `docs: three`, and tag the last commit.
