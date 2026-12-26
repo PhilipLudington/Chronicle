@@ -754,9 +754,9 @@ program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filt
 
 ---
 
-## [ ] Bug CH-EWNC: A breaking change is left out of the changelog when its type is
+## [x] Bug CH-EWNC: A breaking change is left out of the changelog when its type is
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-25 c758933d (gaps 5, Philip 0)
 
@@ -798,6 +798,13 @@ and `"breaking": true` in JSON. The GitHub format puts it under "Breaking Change
 **Verified by:** the steps to reproduce above — answer key: Philip's decision
 
 **Found by:** the Builder on Bug CH-8HQR, 2026-12-25, by running the steps above.
+
+**Fix:** `shouldInclude` in `src/filter.zig` checks the type only of a commit that is not breaking. The formats,
+the counts, `preview`, `--full` and `--package` all follow from it. README.md, DESIGN.md, `skill/SKILL.md` and the
+comments in `chronicle.toml` and in the file `chronicle init` writes say so. The skill's command in Step F5 now
+finds the same footers as the program.
+
+**Test:** `src/main_test.zig`
 
 ---
 

@@ -9,7 +9,7 @@ A changelog generator for projects using [Conventional Commits](https://www.conv
 - Multiple output formats: Markdown, JSON, GitHub Releases
 - Configurable via `chronicle.toml`
 - Filters noise commits (refactor, docs, chore, test, ci, build, merge commits)
-- Supports breaking change detection (`!` suffix)
+- Lists breaking changes whatever their type (`!` suffix or `BREAKING CHANGE:` footer)
 - Commit grouping by scope
 - Highlights generation for notable changes
 - Monorepo support: a changelog for one package
@@ -232,6 +232,7 @@ url = "https://github.com/your-username/your-repo"
 
 [filter]
 # Include commit types that are excluded by default
+# A breaking change, such as refactor!: ..., is listed whatever its type
 include_refactor = false
 include_docs = false
 include_chore = false
@@ -295,6 +296,12 @@ Chronicle expects commits to follow the [Conventional Commits](https://www.conve
 
 A commit with any other type, or with none, is listed under Other. One with no message at all is listed
 there as `(no message)`.
+
+A breaking change is listed whatever its type, even when the setting for that type is `false`. Mark one with `!`,
+as in `chore!: drop Node 16`, or with a line in the body that starts with `BREAKING CHANGE:`. Markdown marks it
+`**BREAKING**` under its type's section, which is Chore, Tests, CI or Build for the last four types above. The
+GitHub format lists it under Breaking Changes. The other rules still leave one out: the exclude patterns and
+words, the skip markers, `exclude_scopes`, and the rule for merge commits.
 
 ### Examples
 

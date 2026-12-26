@@ -38,7 +38,7 @@ pub const FilterConfig = struct {
 
 /// Reason why a commit was excluded.
 pub const ExclusionReason = enum {
-    /// Commit type left out by its setting (by default refactor, docs, chore, test, ci, build).
+    /// Commit type left out by its setting (by default refactor, docs, chore, test, ci, build), and no breaking change.
     excluded_type,
     /// Scope is in the exclusion list.
     excluded_scope,
@@ -142,8 +142,8 @@ pub const Filter = struct {
             return .excluded_scope;
         }
 
-        // Check for excluded type
-        if (self.isExcludedType(commit.commit_type)) {
+        // Check for excluded type. A breaking change is listed whatever its type.
+        if (!commit.breaking and self.isExcludedType(commit.commit_type)) {
             return .excluded_type;
         }
 

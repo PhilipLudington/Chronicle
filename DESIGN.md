@@ -133,6 +133,12 @@ Each type has a setting in `chronicle.toml` that lists its commits, such as `inc
 `include_docs = true`. `refactor:` commits then go under "Changed", and `docs:` commits under "Documentation".
 Why: `docs/decisions/2026-12-25-leave-out-refactor-and-docs-commits.md`.
 
+A breaking change is listed whatever its type, even when the setting for that type is `false`. Its mark is `!`
+before the colon, or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer in the body. It goes under its type's
+section, such as "Changed" or "Chore". Every other reason in the list above still leaves one out, and so do
+`exclude_scopes` and `exclude_patterns`.
+Why: `docs/decisions/2026-12-25-always-list-a-breaking-change.md`.
+
 Text matches in any letter case, and as part of a word. The four words count as a type only when they are
 all of it, and never as a scope: `swipe: …`, `Squash migrations: …` and `feat(wip): …` are listed.
 `exclude_patterns` in `chronicle.toml` adds patterns that match in the description and the body; an empty
@@ -199,7 +205,8 @@ in it:
 2. `merge` — a merge commit
 3. `pattern` — one of the four words, a skip marker, or an `exclude_patterns` entry
 4. `scope` — a scope in `exclude_scopes`
-5. the commit's type, spelled as in the subject: `refactor`, `docs`, `chore`, `test`, `ci`, `build`
+5. the commit's type, spelled as in the subject: `refactor`, `docs`, `chore`, `test`, `ci`, `build`. A breaking
+   change is never left out for its type
 
 So `chore: tidy [skip ci]` counts under `pattern`. A reason with no commits is not printed, and the breakdown
 is `{}` when nothing was left out.

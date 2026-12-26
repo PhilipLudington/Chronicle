@@ -416,6 +416,10 @@ For each commit, apply this regex to the subject line:
 | deprecate | Deprecated |
 | remove | Removed |
 | security | Security |
+| chore, test, ci, build | Chore, Tests, CI, Build, for a breaking change only |
+
+**A breaking change is listed whatever its type,** as Chronicle does, also when the setting for its type is off.
+Step F5 says how to find one. The filters below that are not about the type still leave it out.
 
 **A commit with an empty subject** has no message. List it under "Other" with the description
 `(no message)`, as Chronicle does. Do not exclude it.
@@ -436,14 +440,10 @@ letter case does not matter.
   `["packages/"]`, `packages/core` and `packages/core/utils` name `core`, and `core` names no package.
 
 **Filter out (exclude from changelog):**
-- `refactor:` commits, unless `include_refactor` is on
-- `docs:` commits, unless `include_docs` is on
-- `chore:` commits
-- `test:` commits
-- `ci:` commits
-- `build:` commits
+- `refactor:` commits, unless `include_refactor` is on or the commit is breaking
+- `docs:` commits, unless `include_docs` is on or the commit is breaking
+- `chore:`, `test:`, `ci:` and `build:` commits, unless the commit is breaking
 - When the user asked for one package, every commit whose scope does not name it, and every one with no scope
-- A breaking commit of one of these types too, such as `chore!: …`, as Chronicle does
 - Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
 - Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
   `fixup! ` or `squash! `, such as `fixup! feat: …`. Keep a longer type that holds one of the words
@@ -455,11 +455,12 @@ letter case does not matter.
 
 A commit is breaking if:
 1. Has ! before the colon (e.g., feat!: new API)
-2. Body contains BREAKING CHANGE: footer
+2. A line of the body starts with `BREAKING CHANGE:` or `BREAKING-CHANGE:`. As Chronicle does, take a space in
+   place of the colon too.
 
 ```bash
 # Check commit body for BREAKING CHANGE footer
-git log -1 --format="%b" <hash> | grep -q "^BREAKING CHANGE:" && echo "breaking"
+git log -1 --format="%b" <hash> | grep -qE "^[[:space:]]*BREAKING[ -]CHANGE[: ]" && echo "breaking"
 ```
 
 ### Step F6: Extract Issue References
@@ -515,7 +516,7 @@ Count each excluded commit once in `excluded_breakdown`, under the first of thes
 1. `package`: when the user asked for one package, a commit whose scope does not name it (Step F4)
 2. `merge`: a merge commit
 3. `pattern`: one of the four words, or a skip marker
-4. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`
+4. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`, never for a breaking change
 
 List them in that order, and leave out a reason with no commits.
 
