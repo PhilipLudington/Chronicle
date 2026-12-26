@@ -752,7 +752,8 @@ the whole subject, so it lists such a commit.
 
 **Status:** Open
 
-**Deferred:** after the next release — it needs a mistake in `chronicle.toml`, and no file is changed
+**Deferred:** after the next release — it needs a mistake in `chronicle.toml`; a release build then writes the
+changelog from a setting it misread
 
 **System:** settings file — `src/config.zig` `applyFilterConfig` and the other functions that apply a section
 
