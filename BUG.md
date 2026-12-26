@@ -609,9 +609,9 @@ does with `--full`.
 
 ---
 
-## [ ] Bug CH-9EBH: `--package` and `--all-packages` do nothing
+## [x] Bug CH-9EBH: `--package` and `--all-packages` do nothing
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-25 961c4189 (gaps 19, Philip 8)
 
@@ -680,6 +680,13 @@ Version headings stay as they are (builder's choice)
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
+
+**Fix:** `applyPackageArgs` in `src/main.zig` checks the options and names the package's file. The filter
+(`src/filter.zig`) asks `src/monorepo.zig` whether a commit belongs to the package before any other rule, and
+counts one that does not under `package`. `README.md`, `DESIGN.md`, `skill/SKILL.md` and the `--help` text say
+what `--package` does.
+
+**Test:** `src/main_test.zig`, `src/monorepo.zig`
 
 ---
 

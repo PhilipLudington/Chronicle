@@ -4,6 +4,7 @@ const Allocator = std.mem.Allocator;
 const changelog = @import("changelog.zig");
 const CommitType = changelog.CommitType;
 const Commit = changelog.Commit;
+const PackageFilter = @import("monorepo.zig").PackageFilter;
 
 /// Configuration for filtering commits.
 pub const FilterConfig = struct {
@@ -45,6 +46,8 @@ pub const ExclusionReason = enum {
     excluded_pattern,
     /// Commit is a merge commit.
     merge_commit,
+    /// Commit does not belong to the package the changelog is for.
+    other_package,
     /// Not excluded.
     none,
 };
@@ -57,6 +60,7 @@ pub const FilterStats = struct {
     excluded_by_scope: usize = 0,
     excluded_by_pattern: usize = 0,
     excluded_merge_commits: usize = 0,
+    excluded_by_package: usize = 0,
 
     /// How many commits were excluded for their type, by the type's name as a commit spells it.
     type_counts: std.StringHashMapUnmanaged(usize) = .{},
@@ -81,6 +85,7 @@ pub const FilterStats = struct {
             .excluded_scope => self.excluded_by_scope += 1,
             .excluded_pattern => self.excluded_by_pattern += 1,
             .merge_commit => self.excluded_merge_commits += 1,
+            .other_package => self.excluded_by_package += 1,
             .none => {},
         }
     }
@@ -90,13 +95,17 @@ pub const FilterStats = struct {
     }
 
     pub fn totalExcluded(self: FilterStats) usize {
-        return self.excluded_by_type + self.excluded_by_scope + self.excluded_by_pattern + self.excluded_merge_commits;
+        return self.excluded_by_type + self.excluded_by_scope + self.excluded_by_pattern +
+            self.excluded_merge_commits + self.excluded_by_package;
     }
 };
 
 /// Commit filter that applies filtering rules.
 pub const Filter = struct {
     config: FilterConfig,
+
+    /// Leaves out every commit that is not this package's. Null means all packages.
+    package: ?PackageFilter = null,
 
     const Self = @This();
 
@@ -114,6 +123,10 @@ pub const Filter = struct {
     /// Returns the exclusion reason (or .none if included). A commit has one reason, the first found here,
     /// and `FilterStats` counts it once. The order is stated in DESIGN.md § Output Formats.
     pub fn shouldInclude(self: *const Self, commit: Commit) ExclusionReason {
+        if (self.package) |package| {
+            if (!package.contains(commit)) return .other_package;
+        }
+
         // Check for merge commit
         if (!self.config.include_merge_commits and changelog.isMergeCommit(commit.description)) {
             return .merge_commit;

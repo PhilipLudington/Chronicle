@@ -133,6 +133,7 @@ pub const JsonFormatter = struct {
 
         // The order the filter checks in, then the types in the order of CommitType: the same on every run.
         var is_first = true;
+        try self.appendReason(output, &is_first, "package", stats.excluded_by_package);
         try self.appendReason(output, &is_first, "merge", stats.excluded_merge_commits);
         try self.appendReason(output, &is_first, "pattern", stats.excluded_by_pattern);
         try self.appendReason(output, &is_first, "scope", stats.excluded_by_scope);
