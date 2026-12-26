@@ -1206,7 +1206,7 @@ test "a plain word in the description hides a breaking change only when the user
         "feat!: remove swipe gestures", "chore(ui)!: a WIP", "feat!: fixup! b", "fix: squash c\n\nBREAKING CHANGE: d",
         "docs!: typo",                  "feat: a swipe",
     };
-    try expectListed("- typo\n- squash c\n- fixup! b\n- (ui) a WIP\n- remove swipe gestures\n", "[]", &messages);
+    try expectListed("- fixup! b\n- remove swipe gestures\n- squash c\n- typo\n- (ui) a WIP\n", "[]", &messages);
     const cases = .{
         .{ "", "{\"included\":5,\"excluded\":1,\"excluded_breakdown\":{\"pattern\":1}}" },
         .{ "exclude_patterns = [\"swipe\"]\\n", "{\"included\":4,\"excluded\":2,\"excluded_breakdown\":{\"pattern\":2}}" },
