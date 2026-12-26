@@ -5,11 +5,12 @@ const changelog = @import("../changelog.zig");
 const ChangelogEntry = changelog.ChangelogEntry;
 const Section = changelog.Section;
 const Commit = changelog.Commit;
-const Stats = changelog.Stats;
+const CommitType = changelog.CommitType;
 const CommitGroup = changelog.CommitGroup;
 const Highlight = changelog.Highlight;
 const HighlightReason = changelog.HighlightReason;
 const PRInfo = changelog.PRInfo;
+const FilterStats = @import("../filter.zig").FilterStats;
 
 /// JSON formatter for changelog entries.
 /// Produces structured JSON suitable for machine consumption and skill integration.
@@ -22,9 +23,9 @@ pub const JsonFormatter = struct {
         return .{ .allocator = allocator };
     }
 
-    /// Formats a changelog entry to JSON.
+    /// Formats a changelog entry to JSON, with the filter's counts of the commits it was made from.
     /// Caller owns the returned string.
-    pub fn format(self: *const Self, entry: *const ChangelogEntry) ![]u8 {
+    pub fn format(self: *const Self, entry: *const ChangelogEntry, stats: *const FilterStats) ![]u8 {
         var output = std.ArrayListUnmanaged(u8).empty;
         errdefer output.deinit(self.allocator);
 
@@ -116,15 +117,40 @@ pub const JsonFormatter = struct {
         try output.appendSlice(self.allocator, "  },\n");
 
         // Stats
-        try output.appendSlice(self.allocator, "  \"stats\": {\n");
-        try self.appendNumber(&output, "    \"included\": ", entry.stats.included);
-        try output.appendSlice(self.allocator, ",\n");
-        try self.appendNumber(&output, "    \"excluded\": ", entry.stats.excluded);
-        try output.appendSlice(self.allocator, "\n  }\n");
+        try self.appendStats(&output, stats);
 
         try output.appendSlice(self.allocator, "}\n");
 
         return output.toOwnedSlice(self.allocator);
+    }
+
+    fn appendStats(self: *const Self, output: *std.ArrayListUnmanaged(u8), stats: *const FilterStats) !void {
+        try output.appendSlice(self.allocator, "  \"stats\": {\n");
+        try self.appendNumber(output, "    \"included\": ", stats.included);
+        try output.appendSlice(self.allocator, ",\n");
+        try self.appendNumber(output, "    \"excluded\": ", stats.totalExcluded());
+        try output.appendSlice(self.allocator, ",\n    \"excluded_breakdown\": {");
+
+        // The order the filter checks in, then the types in the order of CommitType: the same on every run.
+        var is_first = true;
+        try self.appendReason(output, &is_first, "merge", stats.excluded_merge_commits);
+        try self.appendReason(output, &is_first, "pattern", stats.excluded_by_pattern);
+        try self.appendReason(output, &is_first, "scope", stats.excluded_by_scope);
+        for (std.enums.values(CommitType)) |commit_type| {
+            const name = @tagName(commit_type);
+            try self.appendReason(output, &is_first, name, stats.type_counts.get(name) orelse 0);
+        }
+
+        try output.appendSlice(self.allocator, if (is_first) "}\n  }\n" else "\n    }\n  }\n");
+    }
+
+    /// Prints nothing for a reason that left out no commit.
+    fn appendReason(self: *const Self, output: *std.ArrayListUnmanaged(u8), is_first: *bool, name: []const u8, count: usize) !void {
+        if (count == 0) return;
+        try output.appendSlice(self.allocator, if (is_first.*) "\n" else ",\n");
+        is_first.* = false;
+        try self.appendString(output, "      ", name);
+        try self.appendNumber(output, ": ", count);
     }
 
     fn appendSection(self: *const Self, output: *std.ArrayListUnmanaged(u8), section: Section) !void {
@@ -395,11 +421,11 @@ pub const JsonFormatter = struct {
     }
 };
 
-/// Formats a changelog entry to JSON.
+/// Formats a changelog entry to JSON, with the filter's counts of the commits it was made from.
 /// Caller owns the returned string.
-pub fn formatEntry(allocator: Allocator, entry: *const ChangelogEntry) ![]u8 {
+pub fn formatEntry(allocator: Allocator, entry: *const ChangelogEntry, stats: *const FilterStats) ![]u8 {
     const formatter = JsonFormatter.init(allocator);
-    return formatter.format(entry);
+    return formatter.format(entry, stats);
 }
 
 // Tests
@@ -423,7 +449,7 @@ test "JsonFormatter formats basic entry" {
 
     try entry.addCommit(commit);
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{});
     defer std.testing.allocator.free(output);
 
     // Verify key fields are present
@@ -453,7 +479,7 @@ test "JsonFormatter escapes special characters" {
 
     try entry.addCommit(commit);
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{});
     defer std.testing.allocator.free(output);
 
     try std.testing.expect(std.mem.indexOf(u8, output, "\\\"bug\\\"") != null);
@@ -479,7 +505,7 @@ test "JsonFormatter includes scope" {
 
     try entry.addCommit(commit);
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{});
     defer std.testing.allocator.free(output);
 
     try std.testing.expect(std.mem.indexOf(u8, output, "\"scope\": \"ui\"") != null);
@@ -504,7 +530,7 @@ test "JsonFormatter includes breaking flag" {
 
     try entry.addCommit(commit);
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{});
     defer std.testing.allocator.free(output);
 
     try std.testing.expect(std.mem.indexOf(u8, output, "\"breaking\": true") != null);
@@ -530,7 +556,7 @@ test "JsonFormatter includes issues" {
 
     try entry.addCommit(commit);
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{});
     defer std.testing.allocator.free(output);
 
     try std.testing.expect(std.mem.indexOf(u8, output, "\"issues\": [\"#123\", \"#456\"]") != null);
@@ -555,7 +581,7 @@ test "JsonFormatter includes stats" {
 
     try entry.addCommit(commit);
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{ .included = 1 });
     defer std.testing.allocator.free(output);
 
     try std.testing.expect(std.mem.indexOf(u8, output, "\"stats\":") != null);
@@ -566,7 +592,7 @@ test "JsonFormatter handles empty entry" {
     var entry = try ChangelogEntry.init(std.testing.allocator, "1.0.0", "2026-01-19");
     defer entry.deinit();
 
-    const output = try formatEntry(std.testing.allocator, &entry);
+    const output = try formatEntry(std.testing.allocator, &entry, &.{});
     defer std.testing.allocator.free(output);
 
     try std.testing.expect(std.mem.indexOf(u8, output, "\"sections\": [") != null);

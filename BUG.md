@@ -492,9 +492,9 @@ with `fixup! ` or `squash! `, and `matchesExclusionPattern` in `src/filter.zig` 
 
 ---
 
-## [ ] Bug CH-ERJK: The JSON output always says that no commits were excluded
+## [x] Bug CH-ERJK: The JSON output always says that no commits were excluded
 
-**Status:** Open
+**Status:** Fixed
 
 **Reviewed:** 2026-12-25 0b34aa8a (gaps 5, Philip 1)
 
@@ -541,6 +541,13 @@ the breakdown is `{}` when nothing was left out (builder's choice)
 
 **Found by:** /qa-review on plan-review/bug-ch-7s32, 2026-12-23 — code-reviewer; verified by running
 the steps above.
+
+**Fix:** `runGenerate` in `src/main.zig` hands the filter's `FilterStats` to `formatEntry` in
+`src/format/json.zig`, which prints the counts and the breakdown. The second count in `src/changelog.zig`
+is gone. `DESIGN.md`, `README.md` and `skill/SKILL.md` show the same three fields and say how a commit with
+two reasons counts.
+
+**Test:** `src/main_test.zig`
 
 ---
 

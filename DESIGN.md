@@ -179,6 +179,18 @@ Why: `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`.
 }
 ```
 
+`excluded_breakdown` counts the commits left out by reason, and its numbers add up to `excluded`. Each commit
+counts once, under the first reason the filter finds. It checks them in this order, and the keys are printed
+in it:
+1. `merge` — a merge commit
+2. `pattern` — one of the four words, a skip marker, or an `exclude_patterns` entry
+3. `scope` — a scope in `exclude_scopes`
+4. the commit's type, spelled as in the subject: `refactor`, `docs`, `chore`, `test`, `ci`, `build`
+
+So `chore: tidy [skip ci]` counts under `pattern`. A reason with no commits is not printed, and the breakdown
+is `{}` when nothing was left out.
+Why: `docs/decisions/2026-12-23-count-excluded-commits-by-reason.md`.
+
 **GitHub Releases:**
 ```markdown
 ## What's Changed
@@ -299,13 +311,16 @@ const ChangelogEntry = struct {
     version: []const u8,
     date: []const u8,
     sections: std.StringHashMap([]Commit),
-    stats: Stats,
 };
 
-const Stats = struct {
+// Counted by the filter. The JSON output and the terminal both print these numbers.
+const FilterStats = struct {
     included: usize,
-    excluded: usize,
-    excluded_breakdown: std.StringHashMap(usize),
+    excluded_merge_commits: usize,
+    excluded_by_pattern: usize,
+    excluded_by_scope: usize,
+    excluded_by_type: usize,
+    type_counts: std.StringHashMap(usize),
 };
 ```
 

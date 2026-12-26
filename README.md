@@ -147,10 +147,19 @@ chronicle generate --dry-run --format json
   ],
   "stats": {
     "included": 5,
-    "excluded": 3
+    "excluded": 3,
+    "excluded_breakdown": {
+      "merge": 1,
+      "chore": 2
+    }
   }
 }
 ```
+
+`excluded_breakdown` says why commits were left out. A commit left out for its type counts under that type,
+such as `chore`; the others count under `merge`, `pattern` (words such as `wip`, skip markers and
+`exclude_patterns`) or `scope`. Each commit counts once, under the first that applies: merge, pattern,
+scope, type. A reason with no commits is not printed.
 
 ### GitHub Releases
 

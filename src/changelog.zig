@@ -258,35 +258,6 @@ pub const CommitGroup = struct {
     }
 };
 
-/// Statistics about commit processing.
-pub const Stats = struct {
-    included: usize = 0,
-    excluded: usize = 0,
-    excluded_by_type: std.StringHashMapUnmanaged(usize) = .{},
-
-    pub fn deinit(self: *Stats, allocator: Allocator) void {
-        self.excluded_by_type.deinit(allocator);
-        self.* = undefined;
-    }
-
-    /// Records an excluded commit by its type.
-    pub fn recordExclusion(self: *Stats, allocator: Allocator, commit_type: CommitType) !void {
-        self.excluded += 1;
-        const type_name = commit_type.toSectionName();
-        const gop = try self.excluded_by_type.getOrPut(allocator, type_name);
-        if (gop.found_existing) {
-            gop.value_ptr.* += 1;
-        } else {
-            gop.value_ptr.* = 1;
-        }
-    }
-
-    /// Records an included commit.
-    pub fn recordInclusion(self: *Stats) void {
-        self.included += 1;
-    }
-};
-
 /// A section in the changelog (e.g., "Added", "Fixed").
 pub const Section = struct {
     name: []const u8,
@@ -375,7 +346,6 @@ pub const ChangelogEntry = struct {
     version: []const u8,
     date: []const u8,
     sections: std.StringHashMapUnmanaged(Section) = .{},
-    stats: Stats = .{},
 
     /// Highlights for this release (breaking changes, security fixes, etc.).
     highlights: std.ArrayListUnmanaged(Highlight) = .empty,
@@ -405,7 +375,6 @@ pub const ChangelogEntry = struct {
             section.deinit(self.allocator);
         }
         self.sections.deinit(self.allocator);
-        self.stats.deinit(self.allocator);
 
         // Clean up highlights
         for (self.highlights.items) |*highlight| {
@@ -441,12 +410,6 @@ pub const ChangelogEntry = struct {
 
         const cloned = try commit.clone(self.allocator);
         try gop.value_ptr.addCommit(self.allocator, cloned);
-        self.stats.recordInclusion();
-    }
-
-    /// Records an excluded commit in the stats.
-    pub fn recordExclusion(self: *ChangelogEntry, commit_type: CommitType) !void {
-        try self.stats.recordExclusion(self.allocator, commit_type);
     }
 
     /// Returns section names in the standard Keep-a-Changelog order.
@@ -633,22 +596,6 @@ test "CommitType.isExcludedByDefault returns correct values" {
     try std.testing.expect(!CommitType.fix.isExcludedByDefault());
 }
 
-test "Stats tracks inclusions and exclusions" {
-    var stats = Stats{};
-    defer stats.deinit(std.testing.allocator);
-
-    stats.recordInclusion();
-    stats.recordInclusion();
-    try stats.recordExclusion(std.testing.allocator, .chore);
-    try stats.recordExclusion(std.testing.allocator, .chore);
-    try stats.recordExclusion(std.testing.allocator, .@"test");
-
-    try std.testing.expectEqual(@as(usize, 2), stats.included);
-    try std.testing.expectEqual(@as(usize, 3), stats.excluded);
-    try std.testing.expectEqual(@as(usize, 2), stats.excluded_by_type.get("Chore").?);
-    try std.testing.expectEqual(@as(usize, 1), stats.excluded_by_type.get("Tests").?);
-}
-
 test "ChangelogEntry lifecycle" {
     var entry = try ChangelogEntry.init(std.testing.allocator, "1.0.0", "2026-01-19");
     defer entry.deinit();
@@ -668,7 +615,6 @@ test "ChangelogEntry lifecycle" {
 
     try entry.addCommit(commit);
 
-    try std.testing.expectEqual(@as(usize, 1), entry.stats.included);
     try std.testing.expect(entry.sections.contains("Added"));
 
     const section = entry.sections.get("Added").?;
