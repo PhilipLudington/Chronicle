@@ -3,3 +3,4 @@ zig-out/
 .zig-out/
 *.o
 .DS_Store
+/RESUME.md

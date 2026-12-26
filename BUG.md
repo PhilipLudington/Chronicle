@@ -492,9 +492,11 @@ with `fixup! ` or `squash! `, and `matchesExclusionPattern` in `src/filter.zig` 
 
 ---
 
-## [ ] Bug CH-ERJK: The JSON output always says that no commits were excluded
+## [x] Bug CH-ERJK: The JSON output always says that no commits were excluded
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-25 0b34aa8a (gaps 5, Philip 1)
 
 **Decided:** fixed now, not after the next release (Philip, 2026-12-23)
 
@@ -503,6 +505,28 @@ with `fixup! ` or `squash! `, and `matchesExclusionPattern` in `src/filter.zig` 
 **Description:** `runGenerate` counts the excluded commits in a `FilterStats` of its own and never passes the
 count to the changelog entry. The JSON formatter prints the entry's count, which stays 0. DESIGN.md's
 example also has an `excluded_breakdown`, which the JSON does not print.
+
+**One count:** the JSON prints the numbers the filter counted, the same ones the terminal line prints, and
+the entry's own second count goes away (builder's choice). So the two agree for every reason a commit is
+left out, and when every commit is. The filter gives each commit one reason, so a commit is counted once,
+a merge commit included (code: `src/filter.zig` `shouldInclude`)
+
+**Other outputs:** `preview` already prints the filter's count, and the Markdown and GitHub formats print
+none (code: `src/main.zig` `runPreview`)
+
+**`total`:** not printed. Only `skill/SKILL.md` shows it, and its two examples drop it
+(rule: DESIGN.md § Output Formats; README.md § JSON)
+
+**`excluded_breakdown`:** the JSON prints it, and it counts by reason. A commit left out for its type counts
+under that type, such as `chore`. The others count under `merge`, `pattern` or `scope`; the plain words, the
+skip markers and the user's patterns are all `pattern` (Philip, 2026-12-23)
+
+**A commit with two reasons:** counts once, under the first one the filter checks: merge, pattern, scope,
+type. So the numbers add up to `excluded` (code: `src/filter.zig` `shouldInclude`)
+
+**Names and order:** a type is spelled as the JSON's own `type` field spells it. The keys come in the order
+the filter checks, then the types in the order of `CommitType`. A reason with no commits is not printed, and
+the breakdown is `{}` when nothing was left out (builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one`, `chore: two` and `docs: three`, and tag the last commit.
@@ -517,3 +541,90 @@ example also has an `excluded_breakdown`, which the JSON does not print.
 
 **Found by:** /qa-review on plan-review/bug-ch-7s32, 2026-12-23 — code-reviewer; verified by running
 the steps above.
+
+**Fix:** `runGenerate` in `src/main.zig` hands the filter's `FilterStats` to `formatEntry` in
+`src/format/json.zig`, which prints the counts and the breakdown. The second count in `src/changelog.zig`
+is gone. `DESIGN.md`, `README.md` and `skill/SKILL.md` show the same three fields and say how a commit with
+two reasons counts.
+
+**Test:** `src/main_test.zig`
+
+---
+
+## [ ] Bug CH-TTJS: `generate --full` ignores `--format` and always prints Markdown
+
+**Status:** Open
+
+**Deferred:** after the next release — the Markdown it prints is right, and one version at a time works
+
+**System:** full changelog — `src/main.zig` `runFullGenerate`
+
+**Description:** `runFullGenerate` calls the Markdown formatter whatever `--format` says, and prints no
+warning. DESIGN.md § 2 "Run Chronicle CLI" tells the skill to run `--format json` together with `--full`.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one` and tag it `v1.0.0`.
+2. Run `chronicle generate --full --dry-run --format json`.
+
+**Expected:** JSON, as `--format json` asks.
+
+**Actual:** A Markdown changelog that starts with `# Changelog` (checked 2026-12-23 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-9EBH: `--package` and `--all-packages` do nothing
+
+**Status:** Open
+
+**Deferred:** after the next release — a missing feature; output without these options is right
+
+**System:** monorepo filtering — `src/main.zig` argument parsing, `src/monorepo.zig`
+
+**Description:** `src/main.zig` reads both options into `args.package` and `args.all_packages`, and nothing
+uses them. No command calls `src/monorepo.zig`'s filtering. README.md § Monorepo Support says `--package`
+filters commits to one package.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core): one` and `feat(cli): two`, and tag the last commit.
+2. Run `chronicle generate --dry-run --package core`.
+
+**Expected:** Only the `core` commit is listed.
+
+**Actual:** Both commits are listed.
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-23, by running the steps above.
+
+---
+
+## [ ] Bug CH-8HQR: `refactor:` and `docs:` commits are left out, though DESIGN.md says they are listed
+
+**Status:** Open
+
+**Deferred:** after the next release — README.md states what the program does, and a setting changes it
+
+**System:** commit filter defaults — `src/filter.zig` `FilterConfig`, `isExcludedType`
+
+**Description:** The program leaves out `refactor:` and `docs:` commits unless `include_refactor` or
+`include_docs` is set. README.md § Supported Types says so too. DESIGN.md § Filtering does not name them
+among the types left out by default, and its example settings say `include_refactor` is on by default.
+`skill/SKILL.md` lists both types when the program is not installed. So does the comment in
+`chronicle.toml` and in the file `chronicle init` writes: it names only chore, test, ci and build. Which
+default is right has not been decided.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor: two`.
+2. Run `chronicle preview`.
+
+**Expected:** The program and every document agree on whether the commit is listed. DESIGN.md says it is.
+
+**Actual:** "Total: 1 commits (0 included, 1 excluded)" (checked 2026-12-25 with Zig 0.16.0).
+
+**Verified by:** the steps to reproduce above — answer key: DESIGN.md § Filtering, or Philip's decision
+
+**Found by:** the Builder on Bug CH-ERJK, 2026-12-25, by running the steps above.

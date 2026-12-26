@@ -119,12 +119,20 @@ This outputs JSON with the following structure:
     "Changed": [...]
   },
   "stats": {
-    "total": 15,
     "included": 8,
-    "excluded": 7
+    "excluded": 7,
+    "excluded_breakdown": {
+      "merge": 2,
+      "pattern": 1,
+      "chore": 4
+    }
   }
 }
 ```
+
+`excluded_breakdown` counts the excluded commits by reason: `merge`, `pattern` (words such as `wip`, skip
+markers and the user's own patterns), `scope`, or the commit's type. Its numbers add up to `excluded`. The
+total number of commits is `included` plus `excluded`.
 
 ### Step 4: Enhance Vague Commit Descriptions
 
@@ -186,7 +194,7 @@ Changelog Draft for v1.0.0 (2026-01-19)
 Statistics:
 - Total commits analyzed: 25
 - Included in changelog: 12
-- Excluded (chore/test/ci): 13
+- Excluded: 13 (merge: 2, chore: 7, test: 3, ci: 1)
 
 By Section:
 - Added: 4 entries
@@ -442,7 +450,6 @@ Construct the same structure as Chronicle CLI would output:
     "Changed": [...]
   },
   "stats": {
-    "total": 20,
     "included": 12,
     "excluded": 8,
     "excluded_breakdown": {
@@ -453,6 +460,13 @@ Construct the same structure as Chronicle CLI would output:
   }
 }
 ```
+
+Count each excluded commit once in `excluded_breakdown`, under the first of these that applies:
+1. `merge`: a merge commit
+2. `pattern`: one of the four words, or a skip marker
+3. its type: `chore`, `test`, `ci` or `build`
+
+List them in that order, and leave out a reason with no commits.
 
 Then continue with Step 4 (Enhance Vague Descriptions) from the main workflow.
 

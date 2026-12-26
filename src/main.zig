@@ -396,7 +396,7 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     const md_config = cfg.toMarkdownConfig();
     const output = switch (args.format) {
         .markdown => try markdown.formatEntryWithConfig(allocator, &entry, md_config),
-        .json => try json.formatEntry(allocator, &entry),
+        .json => try json.formatEntry(allocator, &entry, &stats),
         .github => try github.formatEntryWithConfig(allocator, &entry, .{
             .previous_version = from_ref,
             .repo_url = cfg.repository.url,

@@ -949,3 +949,112 @@ test "a tag whose commit is missing is an error, not a tag with no date" {
         \\echo "exit $?"
     );
 }
+
+/// The part of the JSON output that is about counts.
+const JsonCounts = struct {
+    stats: struct {
+        included: usize,
+        excluded: usize,
+        excluded_breakdown: std.json.ArrayHashMap(usize),
+    },
+};
+
+/// Fails unless `generate --format json` prints exactly `expected` as its stats, spaces aside, for these
+/// commits, the numbers add up, and the line on the terminal gives the same ones.
+fn expectStats(expected: []const u8, comptime filter_config: []const u8, messages: []const []const u8) !void {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for (messages) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    var result = try temp.shell("printf '[filter]\\n" ++ filter_config ++ "' > chronicle.toml\n" ++
+        "\"$CHRONICLE\" generate --dry-run --format json");
+    defer result.deinit(testing.allocator);
+    errdefer std.debug.print("last message: {s}\nstdout: {s}\nstderr: {s}\n", .{ messages[messages.len - 1], result.stdout, result.stderr });
+    try testing.expectEqual(@as(?u8, 0), result.exit_code);
+
+    const start = std.mem.indexOf(u8, result.stdout, "\"stats\"") orelse return error.NoStats;
+    var compact = std.ArrayListUnmanaged(u8).empty;
+    defer compact.deinit(testing.allocator);
+    for (result.stdout[start..]) |char| {
+        if (!std.ascii.isWhitespace(char)) try compact.append(testing.allocator, char);
+    }
+    const expected_end = try std.fmt.allocPrint(testing.allocator, "\"stats\":{s}}}", .{expected});
+    defer testing.allocator.free(expected_end);
+    try testing.expectEqualStrings(expected_end, compact.items);
+
+    const parsed = try std.json.parseFromSlice(JsonCounts, testing.allocator, result.stdout, .{ .ignore_unknown_fields = true });
+    defer parsed.deinit();
+    const stats = parsed.value.stats;
+    var sum: usize = 0;
+    for (stats.excluded_breakdown.map.values()) |count| sum += count;
+    try testing.expectEqual(stats.excluded, sum);
+    try testing.expectEqual(messages.len, stats.included + stats.excluded);
+
+    const line = try std.fmt.allocPrint(testing.allocator, "Included {d} commits, excluded {d}\n", .{ stats.included, stats.excluded });
+    defer testing.allocator.free(line);
+    try testing.expect(std.mem.indexOf(u8, result.stderr, line) != null);
+}
+
+const exclude_zebra_and_deps = "exclude_scopes = [\"deps\"]\\nexclude_patterns = [\"zebra\"]\\n";
+
+test "generate --format json counts the commits that are left out" {
+    try expectStats(
+        \\{"included":1,"excluded":2,"excluded_breakdown":{"docs":1,"chore":1}}
+    , "", &.{ "feat: one", "chore: two", "docs: three" });
+}
+
+test "generate --format json counts a left-out commit under its type, or under merge, pattern or scope" {
+    const cases = [_]struct { message: []const u8, reason: []const u8 }{
+        .{ .message = "refactor: a", .reason = "refactor" },
+        .{ .message = "docs: a", .reason = "docs" },
+        .{ .message = "chore: a", .reason = "chore" },
+        .{ .message = "test: a", .reason = "test" },
+        .{ .message = "ci: a", .reason = "ci" },
+        .{ .message = "build: a", .reason = "build" },
+        .{ .message = "Merge branch 'a'", .reason = "merge" },
+        .{ .message = "feat: a wip", .reason = "pattern" },
+        .{ .message = "fixup! feat: a", .reason = "pattern" },
+        .{ .message = "wip: a", .reason = "pattern" },
+        .{ .message = "feat: a\n\n[skip changelog]", .reason = "pattern" },
+        .{ .message = "feat: a zebra", .reason = "pattern" },
+        .{ .message = "feat(deps): a", .reason = "scope" },
+        // Two reasons or more: the first that the filter checks.
+        .{ .message = "Merge branch 'wip'", .reason = "merge" },
+        .{ .message = "chore: a [skip ci]", .reason = "pattern" },
+        .{ .message = "feat(deps): a zebra", .reason = "pattern" },
+        .{ .message = "chore(deps): a", .reason = "scope" },
+        .{ .message = "chore(deps): a zebra", .reason = "pattern" },
+    };
+    for (cases) |case| {
+        const expected = try std.fmt.allocPrint(testing.allocator, "{{\"included\":1,\"excluded\":1,\"excluded_breakdown\":{{\"{s}\":1}}}}", .{case.reason});
+        defer testing.allocator.free(expected);
+        try expectStats(expected, exclude_zebra_and_deps, &.{ "feat: plain", case.message });
+    }
+}
+
+test "generate --format json lists the reasons in one order, whatever order the commits come in" {
+    const messages = [_][]const u8{
+        "build: a", "ci: a",         "test: a",           "chore: a",         "docs: a", "refactor: a",
+        "ci: b",    "feat(deps): a", "feat: a [skip ci]", "Merge branch 'a'",
+    };
+    var reversed = messages;
+    std.mem.reverse([]const u8, &reversed);
+    const expected =
+        \\{"included":0,"excluded":10,"excluded_breakdown":{"merge":1,"pattern":1,"scope":1,"refactor":1,"docs":1,"chore":1,"test":1,"ci":2,"build":1}}
+    ;
+    try expectStats(expected, exclude_zebra_and_deps, &messages);
+    try expectStats(expected, exclude_zebra_and_deps, &reversed);
+}
+
+test "generate --format json prints an empty breakdown when no commit is left out" {
+    // A commit with an unknown type, or with no message, is listed under Other.
+    try expectStats(
+        \\{"included":3,"excluded":0,"excluded_breakdown":{}}
+    , "", &.{ "feat: a", "style: b", no_message });
+}
+
+test "generate --format json counts a merge commit by its other reasons when merges are listed" {
+    try expectStats(
+        \\{"included":1,"excluded":1,"excluded_breakdown":{"pattern":1}}
+    , "include_merge_commits = true\\n", &.{ "Merge branch 'a'", "Merge branch 'wip'" });
+}

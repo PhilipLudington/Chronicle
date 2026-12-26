@@ -58,7 +58,7 @@ pub const FilterStats = struct {
     excluded_by_pattern: usize = 0,
     excluded_merge_commits: usize = 0,
 
-    /// Type-specific exclusion counts.
+    /// How many commits were excluded for their type, by the type's name as a commit spells it.
     type_counts: std.StringHashMapUnmanaged(usize) = .{},
 
     pub fn deinit(self: *FilterStats, allocator: Allocator) void {
@@ -70,7 +70,7 @@ pub const FilterStats = struct {
         switch (reason) {
             .excluded_type => {
                 self.excluded_by_type += 1;
-                const type_name = commit_type.toSectionName();
+                const type_name = @tagName(commit_type);
                 const gop = try self.type_counts.getOrPut(allocator, type_name);
                 if (gop.found_existing) {
                     gop.value_ptr.* += 1;
@@ -111,7 +111,8 @@ pub const Filter = struct {
     }
 
     /// Determines if a commit should be included in the changelog.
-    /// Returns the exclusion reason (or .none if included).
+    /// Returns the exclusion reason (or .none if included). A commit has one reason, the first found here,
+    /// and `FilterStats` counts it once. The order is stated in DESIGN.md § Output Formats.
     pub fn shouldInclude(self: *const Self, commit: Commit) ExclusionReason {
         // Check for merge commit
         if (!self.config.include_merge_commits and changelog.isMergeCommit(commit.description)) {
@@ -388,7 +389,7 @@ test "FilterStats tracks exclusions" {
     try std.testing.expectEqual(@as(usize, 1), stats.excluded_by_scope);
     try std.testing.expectEqual(@as(usize, 1), stats.included);
     try std.testing.expectEqual(@as(usize, 3), stats.totalExcluded());
-    try std.testing.expectEqual(@as(usize, 2), stats.type_counts.get("Chore").?);
+    try std.testing.expectEqual(@as(usize, 2), stats.type_counts.get("chore").?);
 }
 
 test "filterCommits returns only included commits" {
