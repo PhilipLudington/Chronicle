@@ -1783,3 +1783,18 @@ test "generate without --package lists every package's commits, and names no pac
         \\"$CHRONICLE" generate --quiet --dry-run --format json | sed -n '/^  "package"/p; /^  "stats"/,$p'
     );
 }
+
+test "generate --package says so in every format when another rule leaves out all the package's commits" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    for ([_][]const u8{ "chore(core): ten", "chore(cli): eleven" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v3.0.0", "HEAD" });
+    const note = "_No significant changes in this release._\n";
+    try temp.expectShell("## [v3.0.0]\n\n" ++ note ++ "github:\n" ++ note ++ "\"included\": 0,\nall packages:\n",
+        \\generate() { "$CHRONICLE" generate --quiet --dry-run "$@" || echo "exit $?"; }
+    ++ "\ngenerate --package core | " ++ no_dates ++ "\n" ++
+        \\echo github:; generate --package core --format github
+        \\generate --package core --format json | grep -o '"included": 0,'
+        \\echo 'all packages:'; generate --format github
+    );
+}
