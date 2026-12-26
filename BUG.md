@@ -1031,3 +1031,29 @@ The code does the same for security fixes, deprecations and performance.
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** the Builder on Bug CH-9EBH, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-CTPA: An option that Chronicle does not know is ignored without a word
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a typing mistake, and git can restore a committed changelog
+
+**System:** argument parsing — `src/main.zig` `parseArgs`
+
+**Description:** `parseArgs` skips every argument it does not know. So `--package=core`, with an equals sign, and
+`--pakage core` do what `generate` does without the option: they add every package's commits to the project's
+`CHANGELOG.md` and exit with 0. A misspelled `--dry-run` writes the file. This holds for every command.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core): one` and `feat(cli): two`, and tag the last commit.
+2. Run `chronicle generate --package=core`.
+
+**Expected:** An error that names the option, nothing written, and exit code 1.
+
+**Actual:** `CHANGELOG.md` is written with both commits, and the exit code is 0 (checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-9ebh, 2026-12-25 — code-reviewer; verified by running the steps above.
