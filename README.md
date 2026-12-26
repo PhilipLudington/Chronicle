@@ -171,8 +171,10 @@ such as `chore`; the others count under `merge`, `pattern` (words such as `wip`,
 `exclude_patterns`) or `scope`. Each commit counts once, under the first that applies: merge, pattern,
 scope, type. A reason with no commits is not printed.
 
-With `--full`, the output is one object that lists every version, newest first. Each item is what the
-command prints for that version alone, with its own `stats`, but its date is that of the tag's commit:
+With `--full`, the output is one object that lists every version, newest first. Each item has the shape
+above, with its own `stats` and the date of its tag's commit. In every format, `--full` starts each version
+at the next lower version number, and plain `generate` starts it at the nearest earlier tag in its history.
+After a pre-release or a release from another branch, the two can list different commits for one version:
 
 ```json
 {
