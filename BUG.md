@@ -773,9 +773,12 @@ so it changes with it.
 **Behavior:** a breaking change is listed whatever its type, and whatever the setting for that type says.
 `[skip changelog]` and the user's own patterns still hide one (Philip, 2026-12-25)
 
-**What else still hides one:** the four plain words, `[skip ci]`, `exclude_scopes`, being a merge commit, and
-with `--package` another package's commit. Only the check of the type changes
-(rule: DESIGN.md § Filtering, and `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`)
+**The four plain words:** `wip`, `fixup`, `squash` and `typo` in the description do not hide one, so
+`feat!: remove swipe gestures` is listed. A commit whose type is one of them (`wip!: …`), or whose subject starts
+with `fixup! ` or `squash! `, stays hidden (Philip, 2026-12-26)
+
+**What else still hides one:** `[skip ci]`, `exclude_scopes`, being a merge commit, and with `--package` another
+package's commit (rule: DESIGN.md § Filtering)
 
 **Which commits are breaking:** those the program already marks, by `!` or by a footer in the body
 (code: `src/parser.zig` `parseRawCommit`, `hasBreakingChangeFooter`)
@@ -799,8 +802,9 @@ and `"breaking": true` in JSON. The GitHub format puts it under "Breaking Change
 
 **Found by:** the Builder on Bug CH-8HQR, 2026-12-25, by running the steps above.
 
-**Fix:** `shouldInclude` in `src/filter.zig` checks the type only of a commit that is not breaking. The formats,
-the counts, `preview`, `--full` and `--package` all follow from it. README.md, DESIGN.md, `skill/SKILL.md` and the
+**Fix:** `shouldInclude` in `src/filter.zig` checks the type only of a commit that is not breaking, and
+`matchesExclusionPattern` searches only such a commit's description for the four words. `src/parser.zig` also marks
+a subject that starts with `fixup! ` or `squash! ` and has no type, so it stays hidden. The formats, the counts, `preview`, `--full` and `--package` all follow from it. README.md, DESIGN.md, `skill/SKILL.md` and the
 comments in `chronicle.toml` and in the file `chronicle init` writes say so. The skill's command in Step F5 now
 finds the same footers as the program.
 

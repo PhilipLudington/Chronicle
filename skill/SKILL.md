@@ -444,9 +444,10 @@ letter case does not matter.
 - `docs:` commits, unless `include_docs` is on or the commit is breaking
 - `chore:`, `test:`, `ci:` and `build:` commits, unless the commit is breaking
 - When the user asked for one package, every commit whose scope does not name it, and every one with no scope
-- Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
+- Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope, unless the commit
+  is breaking: `feat!: remove swipe gestures` is listed
 - Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
-  `fixup! ` or `squash! `, such as `fixup! feat: …`. Keep a longer type that holds one of the words
+  `fixup! ` or `squash! `, such as `fixup! feat: …`, breaking or not. Keep a longer type that holds one of the words
   (`swipe: …`, `Squash migrations: …`) and a scope that does (`feat(wip): …`).
 - Commits with `[skip changelog]` or `[skip ci]` anywhere in the message
 - Merge commits (subject starting with "Merge ")
@@ -515,7 +516,7 @@ Construct the same structure as Chronicle CLI would output:
 Count each excluded commit once in `excluded_breakdown`, under the first of these that applies:
 1. `package`: when the user asked for one package, a commit whose scope does not name it (Step F4)
 2. `merge`: a merge commit
-3. `pattern`: one of the four words, or a skip marker
+3. `pattern`: one of the four words, or a skip marker. A word in the description never counts for a breaking change
 4. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`, never for a breaking change
 
 List them in that order, and leave out a reason with no commits.

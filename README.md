@@ -245,7 +245,7 @@ include_merge_commits = false
 exclude_scopes = ["internal", "deps"]
 
 # Exclude by pattern (case-insensitive substring match in the description and the body)
-# Always excluded: wip, fixup, squash and typo in the subject line;
+# Always excluded: wip, fixup, squash and typo in the subject line, but not in a breaking change's description;
 # [skip changelog] and [skip ci] anywhere in the message
 exclude_patterns = ["experiment", "temp"]
 
@@ -300,8 +300,10 @@ there as `(no message)`.
 A breaking change is listed whatever its type, even when the setting for that type is `false`. Mark one with `!`,
 as in `chore!: drop Node 16`, or with a line in the body that starts with `BREAKING CHANGE:`. Markdown marks it
 `**BREAKING**` under its type's section, which is Chore, Tests, CI or Build for the last four types above. The
-GitHub format lists it under Breaking Changes. The other rules still leave one out: the exclude patterns and
-words, the skip markers, `exclude_scopes`, and the rule for merge commits.
+GitHub format lists it under Breaking Changes. The words `wip`, `fixup`, `squash` and `typo` in its description do
+not leave it out. As its type they do, as in `wip!: …`, and so does a subject that starts with `fixup! ` or
+`squash! `. The other rules still leave one out too: the exclude patterns, the skip markers, `exclude_scopes`, and
+the rule for merge commits.
 
 ### Examples
 

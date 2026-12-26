@@ -135,9 +135,11 @@ Why: `docs/decisions/2026-12-25-leave-out-refactor-and-docs-commits.md`.
 
 A breaking change is listed whatever its type, even when the setting for that type is `false`. Its mark is `!`
 before the colon, or a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer in the body. It goes under its type's
-section, such as "Changed" or "Chore". Every other reason in the list above still leaves one out, and so do
-`exclude_scopes` and `exclude_patterns`.
-Why: `docs/decisions/2026-12-25-always-list-a-breaking-change.md`.
+section, such as "Changed" or "Chore". The four words in its description do not leave one out either, so
+`feat!: remove swipe gestures` is listed. Every other reason in the list above still does, such as the type in
+`wip!: …` or a subject that starts with `fixup! `, and so do `exclude_scopes` and `exclude_patterns`.
+Why: `docs/decisions/2026-12-25-always-list-a-breaking-change.md` and
+`docs/decisions/2026-12-26-plain-words-do-not-hide-a-breaking-change.md`.
 
 Text matches in any letter case, and as part of a word. The four words count as a type only when they are
 all of it, and never as a scope: `swipe: …`, `Squash migrations: …` and `feat(wip): …` are listed.
