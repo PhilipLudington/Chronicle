@@ -198,7 +198,10 @@ pub fn parseRawCommit(allocator: Allocator, raw: RawCommit) !Commit {
         .breaking = breaking,
         .issues = issues,
         .has_subject_skip_marker = changelog.hasSkipMarker(raw.subject),
-        .has_excluded_type_name = if (parsed) |p| changelog.isExcludedTypeName(p.type_name) else false,
+        .has_excluded_type_name = if (parsed) |p|
+            changelog.isExcludedTypeName(p.type_name)
+        else
+            changelog.hasAutosquashPrefix(raw.subject),
     };
 }
 

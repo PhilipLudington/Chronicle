@@ -154,7 +154,8 @@ pub const Filter = struct {
     fn matchesExclusionPattern(self: *const Self, commit: Commit) bool {
         if (commit.has_subject_skip_marker or
             commit.has_excluded_type_name or
-            changelog.shouldExcludeByMessage(commit.description) or
+            // A plain word in the description says too little to hide a breaking change.
+            (!commit.breaking and changelog.shouldExcludeByMessage(commit.description)) or
             changelog.containsAnyPattern(commit.description, self.config.exclude_patterns))
         {
             return true;
