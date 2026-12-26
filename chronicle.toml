@@ -8,6 +8,7 @@ url = "https://github.com/PhilipLudington/Chronicle"
 [filter]
 # Include/exclude commit types
 # By default, refactor, docs, chore, test, ci, and build commits are excluded
+# A breaking change, such as refactor!: ..., is listed whatever its type
 include_refactor = false
 include_docs = false
 include_chore = false
@@ -20,7 +21,7 @@ include_merge_commits = false
 exclude_scopes = ["deps", "internal"]
 
 # Patterns to exclude (case-insensitive substring match in the description and the body)
-# Always excluded: wip, fixup, squash and typo in the subject line;
+# Always excluded: wip, fixup, squash and typo in the subject line, but not in a breaking change's description;
 # [skip changelog] and [skip ci] anywhere in the message
 exclude_patterns = []
 

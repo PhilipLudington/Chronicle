@@ -73,7 +73,7 @@ pub const Commit = struct {
     issues: []const []const u8,
     /// The whole subject holds a skip marker. `description` lacks the type and scope, where one can stand.
     has_subject_skip_marker: bool = false,
-    /// The words where the type goes mark unfinished work, as in `wip: …` or `fixup! feat: …`.
+    /// The words where the type goes mark unfinished work, as in `wip: …`, `fixup! feat: …` or `fixup! …`.
     has_excluded_type_name: bool = false,
 
     /// The words to print for this commit. Every output takes them from here.
@@ -523,7 +523,7 @@ pub fn containsAnyPattern(text: []const u8, patterns: []const []const u8) bool {
     return false;
 }
 
-/// Words that exclude a commit when its subject holds one.
+/// Words that exclude a commit when its subject holds one. In a description they do not exclude a breaking change.
 /// They are ordinary words, so in a body they rarely say anything about the commit itself.
 const subject_exclude_words = [_][]const u8{
     "wip",
@@ -553,12 +553,18 @@ pub fn shouldExcludeByMessage(subject: []const u8) bool {
 /// Checks if the type of a subject, without its scope and `!`, excludes the commit.
 /// A word inside a longer type does not: `swipe: …` and `Squash migrations: …` are real work.
 pub fn isExcludedTypeName(type_name: []const u8) bool {
-    for (autosquash_prefixes) |prefix| {
-        if (std.ascii.startsWithIgnoreCase(type_name, prefix)) return true;
-    }
+    if (hasAutosquashPrefix(type_name)) return true;
     const trimmed = trimWhitespace(type_name);
     for (subject_exclude_words) |word| {
         if (std.ascii.eqlIgnoreCase(trimmed, word)) return true;
+    }
+    return false;
+}
+
+/// Checks if a subject starts as git starts that of a commit which mends another. It may have no type.
+pub fn hasAutosquashPrefix(subject: []const u8) bool {
+    for (autosquash_prefixes) |prefix| {
+        if (std.ascii.startsWithIgnoreCase(subject, prefix)) return true;
     }
     return false;
 }

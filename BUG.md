@@ -754,9 +754,11 @@ program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filt
 
 ---
 
-## [ ] Bug CH-EWNC: A breaking change is left out of the changelog when its type is
+## [x] Bug CH-EWNC: A breaking change is left out of the changelog when its type is
 
-**Status:** Open
+**Status:** Fixed
+
+**Reviewed:** 2026-12-25 c758933d (gaps 5, Philip 0)
 
 **Decided:** fixed now, not after the next release. A breaking change is always listed (Philip, 2026-12-25)
 
@@ -767,6 +769,26 @@ program is not installed. `CommitType.isExcludedByDefault` is gone, so `src/filt
 README.md § Features says Chronicle detects breaking changes, and DESIGN.md gives them a section. No document
 says what happens to a breaking commit of a left-out type. `skill/SKILL.md` § Step F4 does as the program does,
 so it changes with it.
+
+**Behavior:** a breaking change is listed whatever its type, and whatever the setting for that type says.
+`[skip changelog]` and the user's own patterns still hide one (Philip, 2026-12-25)
+
+**The four plain words:** `wip`, `fixup`, `squash` and `typo` in the description do not hide one, so
+`feat!: remove swipe gestures` is listed. A commit whose type is one of them (`wip!: …`), or whose subject starts
+with `fixup! ` or `squash! `, stays hidden (Philip, 2026-12-26)
+
+**What else still hides one:** `[skip ci]`, `exclude_scopes`, being a merge commit, and with `--package` another
+package's commit (rule: DESIGN.md § Filtering)
+
+**Which commits are breaking:** those the program already marks, by `!` or by a footer in the body
+(code: `src/parser.zig` `parseRawCommit`, `hasBreakingChangeFooter`)
+
+**Where it is listed:** under its type's section, such as "Changed" or "Chore", marked `**BREAKING**` in Markdown
+and `"breaking": true` in JSON. The GitHub format puts it under "Breaking Changes"
+(code: `src/changelog.zig` `addCommit`, `src/format/github.zig` `appendBreakingChanges`)
+
+**The skill without the program:** it lists the same commits, and knows the same footers as the program
+(builder's choice)
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one` and tag it, then commit `refactor(api)!: remove the v1 endpoints`.
@@ -779,6 +801,14 @@ so it changes with it.
 **Verified by:** the steps to reproduce above — answer key: Philip's decision
 
 **Found by:** the Builder on Bug CH-8HQR, 2026-12-25, by running the steps above.
+
+**Fix:** `shouldInclude` in `src/filter.zig` checks the type only of a commit that is not breaking, and
+`matchesExclusionPattern` searches only such a commit's description for the four words. `src/parser.zig` also marks
+a subject that starts with `fixup! ` or `squash! ` and has no type, so it stays hidden. The formats, the counts, `preview`, `--full` and `--package` all follow from it. README.md, DESIGN.md, `skill/SKILL.md` and the
+comments in `chronicle.toml` and in the file `chronicle init` writes say so. The skill's command in Step F5 now
+finds the same footers as the program.
+
+**Test:** `src/main_test.zig`
 
 ---
 
@@ -820,7 +850,9 @@ list of reasons for `excluded_breakdown` has no `scope`. So it can list commits 
 **Description:** The filter calls a commit a merge when its description starts with `Merge ` or `Merge:`. The
 description is the text after the type and scope, so real work with a type is left out too. DESIGN.md
 § Filtering says only "Merge commits". Without the program, `skill/SKILL.md` § Step F4 looks at the start of
-the whole subject, so it lists such a commit.
+the whole subject, so it lists such a commit. A breaking change is hidden the same way: `refactor!: Merge the two
+parsers` is left out, although a breaking change is always listed since Bug CH-EWNC (/qa-review on
+fix/bug-ch-ewnc, 2026-12-26, by a probe).
 
 **Steps to reproduce:**
 1. In a scratch repository, commit `feat: one` and tag it, then commit `fix: Merge duplicate rows into one`.
@@ -1057,3 +1089,84 @@ The code does the same for security fixes, deprecations and performance.
 **Verified by:** the steps to reproduce above — answer key: **Expected**
 
 **Found by:** /qa-review on fix/bug-ch-9ebh, 2026-12-25 — code-reviewer; verified by running the steps above.
+
+---
+
+## [ ] Bug CH-VYCM: `--group` leaves grouped commits out of the GitHub format
+
+**Status:** Open
+
+**Deferred:** after the next release — grouping is off by default, and the other formats list the commits
+
+**System:** GitHub format — `src/format/github.zig` `appendBreakingChanges`, `appendSection`
+
+**Description:** With `--group`, two or more commits of one section with the same scope move into a group. The
+GitHub format reads only the commits outside the groups, so it leaves the others out without a word, breaking
+changes included. `included` in the terminal's line still counts them.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core)!: big`, `feat(core): small` and `fix: lone`, and tag the last commit.
+2. Run `chronicle generate --dry-run --group --format github`.
+
+**Expected:** All three commits are listed.
+
+**Actual:** Only `lone` is (checked 2026-12-25). Markdown and JSON list all of them.
+
+**Verified by:** the steps to reproduce above — answer key: the commits that Markdown lists
+
+**Found by:** the Builder on Bug CH-EWNC, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-UDF6: A line of text that starts with "BREAKING CHANGE" marks a commit as breaking
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a body that writes about breaking changes in capital letters
+
+**System:** breaking changes — `src/parser.zig` `hasBreakingChangeFooter`
+
+**Description:** The program takes a line of the body for a footer when `BREAKING CHANGE` or `BREAKING-CHANGE` is
+followed by a colon or by a space. The Conventional Commits specification asks for a colon and a space, or a space
+and `#`. So a sentence that happens to wrap before those words marks its commit as breaking. A `docs:` commit with
+such a sentence is also listed, since a breaking change is listed whatever its type. The skill's command in
+`skill/SKILL.md` § Step F5 does the same, so it changes with the program.
+
+**Steps to reproduce:**
+1. In a scratch repository, make a commit with the subject `docs: explain`, whose body has a line that starts with
+   `BREAKING CHANGE footer`, and tag it.
+2. Run `chronicle generate --dry-run`.
+
+**Expected:** The commit is not marked as breaking, so it is left out like any other `docs:` commit.
+
+**Actual:** It is listed as `**BREAKING** explain` (checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: the footer rules at conventionalcommits.org
+
+**Found by:** the Builder on Bug CH-EWNC, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-7GGZ: DESIGN.md gives breaking changes a section of their own in Markdown, and the program does not
+
+**Status:** Open
+
+**Deferred:** after the next release — every breaking change is listed and marked; only its place differs
+
+**System:** Markdown format — `src/format/markdown.zig` `format`, DESIGN.md § Conventional Commit Parsing
+
+**Description:** DESIGN.md's table puts `feat!:` under "Breaking Changes", and its Markdown example shows that
+section. The program lists a breaking change under its type's section, marked `**BREAKING**`. Only the GitHub format
+has the section. Which of the two is right for Markdown is for Philip to say.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat!: new config format` and tag it.
+2. Run `chronicle generate --dry-run`.
+
+**Expected:** DESIGN.md and the program agree on where the commit is listed.
+
+**Actual:** It is under "Added" (checked 2026-12-25), and DESIGN.md says "Breaking Changes".
+
+**Verified by:** the steps to reproduce above — answer key: Philip's decision
+
+**Found by:** the plan review of Bug CH-EWNC, 2026-12-25; verified by reading DESIGN.md and running the program.

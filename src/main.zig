@@ -790,6 +790,7 @@ fn runInit() !void {
         \\[filter]
         \\# Include/exclude commit types
         \\# By default, refactor, docs, chore, test, ci, and build commits are excluded
+        \\# A breaking change, such as refactor!: ..., is listed whatever its type
         \\include_refactor = false
         \\include_docs = false
         \\include_chore = false
