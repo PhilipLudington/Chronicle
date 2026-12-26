@@ -1083,6 +1083,154 @@ test "refactor and docs commits are listed only when the setting for their type 
     }
 }
 
+test "preview lists a breaking change of a type that is left out" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat: one");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    try temp.commit("refactor(api)!: remove the v1 endpoints");
+    try temp.expectShell(
+        \\### Other
+        \\- (api) remove the v1 endpoints
+        \\
+        \\Total: 1 commits (1 included, 0 excluded)
+        \\
+    , "\"$CHRONICLE\" preview --quiet");
+}
+
+test "generate counts a breaking change as included, whatever its type and the type's setting" {
+    const types = [_][]const u8{ "refactor", "docs", "chore", "test", "ci", "build" };
+    // Each type marked in the subject, marked by a footer in either spelling, and not marked.
+    comptime var messages: [types.len * 4][]const u8 = undefined;
+    comptime for (types, 0..) |name, i| {
+        messages[i * 4 ..][0..4].* = .{
+            name ++ "!: a",
+            name ++ ": b\n\nBREAKING CHANGE: c",
+            name ++ ": d\n\nWhy.\n\nBREAKING-CHANGE: e",
+            name ++ ": f",
+        };
+    };
+    const all_messages = messages;
+    const expected =
+        \\{"included":18,"excluded":6,"excluded_breakdown":{"refactor":1,"docs":1,"chore":1,"test":1,"ci":1,"build":1}}
+    ;
+    try expectStats(expected, "", &all_messages);
+    try expectStats(expected, "include_refactor = false\\ninclude_docs = false\\ninclude_chore = false\\n" ++
+        "include_test = false\\ninclude_ci = false\\ninclude_build = false\\n", &all_messages);
+}
+
+test "every format lists a breaking change once, whatever its type, and marks it" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{
+        "refactor(api)!: a", "docs!: b",  "chore!: c", "test!: d",                          "ci!: e",
+        "build!: f",         "style!: g", "feat!: h",  "chore: i\n\nBREAKING CHANGE: gone", "chore: j",
+    }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+
+    const markdown =
+        \\Added: - **BREAKING** h
+        \\Build: - **BREAKING** f
+        \\CI: - **BREAKING** e
+        \\Changed: - **BREAKING** **api**: a
+        \\Chore: - **BREAKING** c
+        \\Chore: - **BREAKING** i
+        \\Documentation: - **BREAKING** b
+        \\Other: - **BREAKING** g
+        \\Tests: - **BREAKING** d
+        \\
+    ;
+    const json =
+        \\Added h true
+        \\Build f true
+        \\CI e true
+        \\Changed a true
+        \\Chore c true
+        \\Chore i true
+        \\Documentation b true
+        \\Other g true
+        \\Tests d true
+        \\
+    ;
+    const github =
+        \\Breaking Changes: * **api:** a
+        \\Breaking Changes: * b
+        \\Breaking Changes: * c
+        \\Breaking Changes: * d
+        \\Breaking Changes: * e
+        \\Breaking Changes: * f
+        \\Breaking Changes: * g
+        \\Breaking Changes: * h
+        \\Breaking Changes: * i
+        \\
+    ;
+    // Each listed commit with the section it stands in, sorted: the order of the sections is not the subject here.
+    try temp.expectShell((markdown ++ json ++ github) ** 2,
+        \\export LC_ALL=C
+        \\for full in '' --full; do
+        \\  generate() { "$CHRONICLE" generate --quiet --dry-run $full "$@"; }
+        \\  generate | awk '/^### / { s = $2 } /^- / { sub(/ \(.*/, ""); print s ": " $0 }' | sort
+        \\  generate --format json | tr -d '",' |
+        \\    awk '$1 == "name:" { s = $2 } $1 == "description:" { d = $2 } $1 == "breaking:" { print s, d, $2 }' | sort
+        \\  generate --format github | awk '/^## / { s = substr($0, 4) } /^\* / { sub(/ \(.*/, ""); print s ": " $0 }' | sort
+        \\done
+    );
+}
+
+test "a breaking change of a type that is left out works with --group, --highlights and --package" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{ "feat(core): a", "chore(core)!: b", "chore(core)!: c", "chore(cli)!: d", "chore(core): e" }) |message| {
+        try temp.commit(message);
+    }
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    // Each line: the options, then the last word of every heading and every listed commit.
+    try temp.expectShell(
+        \\--group: Added a Chore **Core** c b d
+        \\--package core: Added a Chore c b
+        \\--package cli --highlights: Highlights d Chore d
+        \\excluded_breakdown: { package: 1 chore: 1 }
+        \\
+    ,
+        \\printf '[format]\nshow_hashes = false\n' > chronicle.toml
+        \\for options in --group '--package core' '--package cli --highlights'; do
+        \\  echo "$options:" $("$CHRONICLE" generate --quiet --dry-run $options | awk '/^### |^- |^\*\*/ { print $NF }')
+        \\done
+        \\echo $("$CHRONICLE" generate --quiet --dry-run --package core --format json |
+        \\  sed -n '/"excluded_breakdown"/,/}/p' | tr -d '",')
+    );
+}
+
+test "what hides any commit but its type still hides a breaking change" {
+    const cases = [_]struct { message: []const u8, reason: []const u8 }{
+        .{ .message = "refactor!: a [skip changelog]", .reason = "pattern" },
+        .{ .message = "refactor!: a\n\n[skip changelog]", .reason = "pattern" },
+        .{ .message = "chore!: a [skip ci]", .reason = "pattern" },
+        .{ .message = "chore!: a zebra", .reason = "pattern" },
+        .{ .message = "docs: a zebra\n\nBREAKING CHANGE: b", .reason = "pattern" },
+        .{ .message = "chore!: a wip", .reason = "pattern" },
+        .{ .message = "wip!: a", .reason = "pattern" },
+        .{ .message = "fixup! chore!: a", .reason = "pattern" },
+        .{ .message = "chore(deps)!: a", .reason = "scope" },
+        .{ .message = "Merge branch 'a'\n\nBREAKING CHANGE: b", .reason = "merge" },
+    };
+    for (cases) |case| {
+        const expected = try std.fmt.allocPrint(testing.allocator, "{{\"included\":1,\"excluded\":1,\"excluded_breakdown\":{{\"{s}\":1}}}}", .{case.reason});
+        defer testing.allocator.free(expected);
+        try expectStats(expected, exclude_zebra_and_deps, &.{ "feat: plain", case.message });
+    }
+}
+
+test "the file that init writes, and Chronicle's own, say that a breaking change is listed" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    const comment = "# A breaking change, such as refactor!: ..., is listed whatever its type\n";
+    try temp.expectShell(comment ++ comment,
+        \\"$CHRONICLE" init > /dev/null
+        \\grep -h '^# A breaking change' chronicle.toml ../../../../chronicle.toml
+    );
+}
+
 test "the file that init writes, and Chronicle's own, name every type that is left out by default" {
     var temp = try TempRepo.init();
     defer temp.deinit();
