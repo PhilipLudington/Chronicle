@@ -172,9 +172,7 @@ such as `chore`; the others count under `merge`, `pattern` (words such as `wip`,
 scope, type. A reason with no commits is not printed.
 
 With `--full`, the output is one object that lists every version, newest first. Each item has the shape
-above, with its own `stats` and the date of its tag's commit. In every format, `--full` starts each version
-at the next lower version number, and plain `generate` starts it at the nearest earlier tag in its history.
-After a pre-release or a release from another branch, the two can list different commits for one version:
+above, with its own `stats` and the date of its tag's commit:
 
 ```json
 {
@@ -184,6 +182,10 @@ After a pre-release or a release from another branch, the two can list different
   ]
 }
 ```
+
+In every format, `--full` starts each version at the next lower version number, and plain `generate` starts
+it at the nearest earlier tag in its history. After a pre-release or a release from another branch, the two
+can list different commits for one version.
 
 Without `--dry-run`, JSON goes to `CHANGELOG.json`, which then holds only the new output. So
 `generate --format json` replaces a file that `--full` wrote with one version, in the first shape above. Run
