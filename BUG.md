@@ -626,9 +626,10 @@ build.
 **Section names:** when their setting is on, `refactor:` commits are listed under "Changed" and `docs:`
 commits under "Documentation" (code: `src/changelog.zig` `CommitType`)
 
-**The skill without the program:** it gives what the program gives. It leaves both types out and counts them
-in `excluded_breakdown` under `refactor` and `docs` (rule:
-`docs/decisions/2026-12-23-count-excluded-commits-by-reason.md`)
+**The skill without the program:** for these two types it does what the program does. It leaves both out and
+counts them in `excluded_breakdown` under `refactor` and `docs` (rule:
+`docs/decisions/2026-12-23-count-excluded-commits-by-reason.md`). One difference is Bug CH-P7AS: the program
+takes `refactor: Merge the parsers` for a merge commit, and the skill does not.
 
 **The two settings, without the program:** the skill reads `include_refactor` and `include_docs` from
 `chronicle.toml` and lists a type whose setting is `true` (rule:
@@ -717,3 +718,57 @@ list of reasons for `excluded_breakdown` has no `scope`. So it can list commits 
 **Verified by:** the steps to reproduce above — answer key: what the program lists for the same repository
 
 **Found by:** the Builder on Bug CH-8HQR, 2026-12-25, by reading § Fallback: Raw Git Mode.
+
+---
+
+## [ ] Bug CH-P7AS: A commit such as `fix: Merge duplicate rows` is left out as if it were a merge commit
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a description that starts with a capital "Merge"; nothing in git is lost
+
+**System:** merge commits — `src/changelog.zig` `isMergeCommit`, `src/filter.zig` `shouldInclude`
+
+**Description:** The filter calls a commit a merge when its description starts with `Merge ` or `Merge:`. The
+description is the text after the type and scope, so real work with a type is left out too. DESIGN.md
+§ Filtering says only "Merge commits". Without the program, `skill/SKILL.md` § Step F4 looks at the start of
+the whole subject, so it lists such a commit.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat: one` and tag it, then commit `fix: Merge duplicate rows into one`.
+2. Run `chronicle preview`.
+
+**Expected:** The fix is listed under "Fixed".
+
+**Actual:** The fix is left out, counted as a merge (checked 2026-12-25 with the installed program).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-8hqr, 2026-12-25 — code-reviewer; verified by running the steps above.
+
+---
+
+## [ ] Bug CH-5NFJ: A setting with the wrong kind of value crashes the program
+
+**Status:** Open
+
+**Deferred:** after the next release — it needs a mistake in `chronicle.toml`, and no file is changed
+
+**System:** settings file — `src/config.zig` `applyFilterConfig` and the other functions that apply a section
+
+**Description:** The functions that apply a setting read the value as the kind they expect, without checking
+it. A setting that takes `true` or `false` and is given a string stops a debug build with a panic. A release
+build (`ReleaseFast`) has no such check and goes on with whatever it reads.
+
+**Steps to reproduce:**
+1. In a scratch repository with one commit, write `include_docs = "true"` under `[filter]` in `chronicle.toml`.
+2. Run `chronicle preview` with a debug build (`zig build`).
+
+**Expected:** An error that names the setting, and exit code 1.
+
+**Actual:** A panic, "access of union field 'boolean' while field 'string' is active". A release build
+printed the changelog as if nothing were wrong (both checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** /qa-review on fix/bug-ch-8hqr, 2026-12-25 — code-reviewer; verified by running the steps above.
