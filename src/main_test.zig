@@ -1421,3 +1421,380 @@ test "generate refuses to write JSON or GitHub notes through a link that leads o
         try temp.expectShell(expected, script);
     };
 }
+
+/// A repository whose newest version, v2.0.0, has commits of the packages `core` and `cli`, and one of no
+/// package. Commit hashes are off, and the file `outside.md` is beside it.
+fn initPackageRepo() !TempRepo {
+    var temp = try TempRepo.init();
+    errdefer temp.deinit();
+    for ([_][]const u8{ "feat(core): one", "feat(cli): two" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    for ([_][]const u8{
+        "feat(core): three", "fix(core/utils): four", "feat(Core): five", "fix(core,cli): six",
+        "feat: seven",       "chore(core): eight",    "feat(cli): nine",
+    }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v2.0.0", "HEAD" });
+    try temp.expectShell("", "echo original > ../outside.md; printf '[format]\\nshow_hashes = false\\n' > chronicle.toml");
+    return temp;
+}
+
+/// What `--package core` lists for v2.0.0 in `initPackageRepo`, without the date.
+const core_entry =
+    \\## [v2.0.0]
+    \\
+    \\### Added
+    \\
+    \\- **Core**: five
+    \\- **core**: three
+    \\
+    \\### Fixed
+    \\
+    \\- **core,cli**: six
+    \\- **core/utils**: four
+    \\
+;
+
+/// Cuts the date from every version heading.
+const no_dates = "sed '/^#.* - 2/s/ - 2.*//'";
+
+test "generate --package lists only that package's commits" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat(core): one");
+    try temp.commit("feat(cli): two");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    try temp.expectShell("- **core**: one\n", "\"$CHRONICLE\" generate --quiet --dry-run --package core | grep '^- ' | sed 's/ (.*//'");
+}
+
+test "generate --package takes a name in any letter case, and a package's subfolders and shared commits" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    for ([_][]const u8{ "core", "Core", "CORE" }) |name| {
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" generate --quiet --dry-run --package {s} | " ++ no_dates, .{name});
+        defer testing.allocator.free(script);
+        try temp.expectShell(core_entry, script);
+    }
+}
+
+test "generate --package reads the packages from a scope, by the prefixes when there are any" {
+    const cases = [_]struct { scope: []const u8, name: []const u8 = "core", prefixes: []const u8 = "", listed: bool }{
+        .{ .scope = "core, cli", .name = "cli", .listed = true },
+        .{ .scope = " core ,cli", .listed = true },
+        .{ .scope = "core,", .listed = true },
+        .{ .scope = ",core", .listed = true },
+        .{ .scope = "cli/core", .listed = false },
+        .{ .scope = "core2", .listed = false },
+        .{ .scope = "/core", .listed = false },
+        .{ .scope = "packages/core", .listed = false },
+        .{ .scope = "packages/core", .prefixes = "\"packages/\"", .listed = true },
+        .{ .scope = "Packages/Core/utils", .prefixes = "\"packages/\"", .listed = true },
+        .{ .scope = "@org/core", .prefixes = "\"packages/\", \"@org/\"", .listed = true },
+        .{ .scope = "core", .prefixes = "\"packages/\"", .listed = false },
+        .{ .scope = "packages/cli, packages/core", .prefixes = "\"packages/\"", .listed = true },
+        .{ .scope = "packages/cli,core", .prefixes = "\"packages/\"", .listed = false },
+    };
+    for (cases) |case| {
+        var temp = try TempRepo.init();
+        defer temp.deinit();
+        const message = try std.fmt.allocPrint(testing.allocator, "feat({s}): wanted", .{case.scope});
+        defer testing.allocator.free(message);
+        try temp.commit(message);
+        try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+        errdefer std.debug.print("scope: {s}, prefixes: {s}\n", .{ case.scope, case.prefixes });
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\[ -z '{s}' ] || printf '[advanced.monorepo]\npackage_prefixes = [{s}]\n' > chronicle.toml
+            \\"$CHRONICLE" generate --quiet --dry-run --package {s} 2>/dev/null | grep -c wanted || true
+        , .{ case.prefixes, case.prefixes, case.name });
+        defer testing.allocator.free(script);
+        try temp.expectShell(if (case.listed) "1\n" else "0\n", script);
+    }
+}
+
+test "generate --package counts the other commits as excluded, for the package before any other reason" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    for ([_][]const u8{ "docs(core): a", "feat(core): a wip", "docs(cli): a", "feat(cli): a wip", "Merge branch 'a'" }) |message| {
+        try temp.commit(message);
+    }
+    try temp.expectShell(
+        \\  "package": "core",
+        \\  "stats": {
+        \\    "included": 4,
+        \\    "excluded": 8,
+        \\    "excluded_breakdown": {
+        \\      "package": 5,
+        \\      "pattern": 1,
+        \\      "docs": 1,
+        \\      "chore": 1
+        \\    }
+        \\  }
+        \\}
+        \\Included 4 commits, excluded 8
+        \\
+    ,
+        \\"$CHRONICLE" generate --dry-run --format json --package Core --version-tag v3 --from v1.0.0 --to HEAD 2> ../messages |
+        \\  sed -n '/^  "package"/p; /^  "stats"/,$p'
+        \\grep Included ../messages
+    );
+}
+
+test "generate --package writes a file of its own, and leaves the project's changelog alone" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    try temp.expectShell("# Changelog: core\n\nAll notable changes to this package will be documented in this file.\n\n" ++
+        core_entry ++ "\n## [v1.0.0]\n\n### Added\n\n- **core**: one\n" ++
+        \\CHANGELOG-core.json
+        \\CHANGELOG-core.md
+        \\CHANGELOG.json
+        \\CHANGELOG.md
+        \\chronicle.toml
+        \\mine
+        \\mine
+        \\
+    ,
+        \\echo mine > CHANGELOG.md; echo mine > CHANGELOG.json
+        \\"$CHRONICLE" generate --quiet --package core --version-tag v1.0.0 || exit
+        \\"$CHRONICLE" generate --quiet --package Core || exit
+        \\"$CHRONICLE" generate --quiet --package Core --format json || exit
+        \\"$CHRONICLE" generate --quiet --package core --format json --dry-run | cmp - CHANGELOG-core.json
+        \\"$CHRONICLE" generate --quiet --package core --format github | cmp -s - /dev/null && echo nothing printed
+    ++ "\n" ++ no_dates ++ " CHANGELOG-core.md; ls; cat CHANGELOG.md CHANGELOG.json");
+}
+
+test "generate --full --package writes every version of the package, and says when one has nothing to list" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    try temp.commit("feat(cli): ten");
+    try temp.run(&.{ "update-ref", "refs/tags/v3.0.0", "HEAD" });
+    const wanted = "# Changelog: core\n\nAll notable changes to this package will be documented in this file.\n\n" ++
+        "## [v3.0.0]\n\n_No significant changes in this release._\n\n" ++
+        core_entry ++ "\n## [v1.0.0]\n\n### Added\n\n- **core**: one\n\n";
+    try temp.expectShell(wanted ++ "\"core\"\n\"core\"\n\"core\"\nCHANGELOG-core.md\nchronicle.toml\n",
+        \\echo old > CHANGELOG-core.md; "$CHRONICLE" generate --full --quiet --package Core || exit
+    ++ "\n" ++ no_dates ++ " CHANGELOG-core.md\n" ++
+        \\"$CHRONICLE" generate --full --quiet --dry-run --package Core | cmp - CHANGELOG-core.md
+        \\"$CHRONICLE" generate --full --quiet --dry-run --package Core --format json | sed -n 's/^  "package": \(.*\),$/\1/p'; ls
+    );
+}
+
+test "generate --package -o writes the named file, with a new version above the older ones" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    try temp.expectShell("# Mine\n\n" ++ core_entry ++ "\n## [v1.0.0]\n" ++ "chronicle.toml\nnotes.md\n",
+        \\printf '# Mine\n\n## [v1.0.0]\n' > notes.md
+        \\"$CHRONICLE" generate --quiet --package core -o notes.md
+    ++ "\n" ++ no_dates ++ " notes.md; ls");
+}
+
+test "generate --package works with --group and --highlights" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    try temp.commit("feat(core)!: big");
+    try temp.commit("feat(cli)!: bigger");
+    try temp.expectShell("**Core**\ncore: big\n",
+        \\core() { "$CHRONICLE" generate --quiet --dry-run --package core --version-tag v3 --from v1.0.0 --to HEAD "$1"; }
+        \\core --group | grep '^\*\*'; core --highlights | grep -o 'c[a-z]*: big.*'
+    );
+}
+
+test "generate --package refuses a name that is no plain file name, unless -o names the file" {
+    for ([_][]const u8{ "../x", "/x", ".git/x", "../outside", "a/../../x", "a b", "a\\b", "a:b", "é", "$(date)" }) |name| {
+        for (generate_commands) |command| for ([_][]const u8{ "markdown", "json" }) |format| {
+            var temp = try TempRepo.init();
+            defer temp.deinit();
+            const message = try std.fmt.allocPrint(testing.allocator, "feat({s}): a", .{name});
+            defer testing.allocator.free(message);
+            try temp.commit(message);
+            try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+            const script = try std.fmt.allocPrint(testing.allocator,
+                \\ls -a . .. .git > ../../before
+                \\"$CHRONICLE" {s} --quiet --format {s} --package '{s}' 2>&1; echo $?
+                \\ls -a . .. .git | cmp - ../../before; rm ../../before
+            , .{ command, format, name });
+            defer testing.allocator.free(script);
+            try temp.expectShell("Error: The package name cannot be part of a file name, so nothing was written." ++
+                " Name the file with --output.\n1\n", script);
+        };
+    }
+}
+
+test "generate --package keeps the file of a package named like a folder in the repository's folder" {
+    for ([_][]const u8{ "..", ".", ".git" }) |name| {
+        var temp = try TempRepo.init();
+        defer temp.deinit();
+        const message = try std.fmt.allocPrint(testing.allocator, "feat({s}): a", .{name});
+        defer testing.allocator.free(message);
+        try temp.commit(message);
+        try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" generate --quiet --package {s}; ls; ls ..", .{name});
+        defer testing.allocator.free(script);
+        const expected = try std.fmt.allocPrint(testing.allocator, "CHANGELOG-{s}.md\nrepo\n", .{name});
+        defer testing.allocator.free(expected);
+        try temp.expectShell(expected, script);
+    }
+}
+
+test "generate --package takes any name when it needs no file name" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    try temp.commit("feat(a b): wanted");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    for ([_][]const u8{ "--dry-run", "--format github", "-o ../notes && cat ../notes" }) |options| {
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" generate --quiet --package 'a b' {s} | grep -c wanted", .{options});
+        defer testing.allocator.free(script);
+        try temp.expectShell("1\n", script);
+    }
+}
+
+test "generate --package refuses to write through a link that leads outside the repository" {
+    for ([_][]const u8{ "md", "json" }) |extension| for (generate_commands) |command| {
+        var temp = try initPackageRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\ln -s ../outside.md CHANGELOG-core.{s}
+            \\"$CHRONICLE" {s} --quiet --package core --format {s} 2>&1 | grep -o '^Error: .* outside the repository'
+            \\cat ../outside.md
+        , .{ extension, command, if (extension.len == 2) "markdown" else "json" });
+        defer testing.allocator.free(script);
+        const expected = try std.fmt.allocPrint(
+            testing.allocator,
+            "Error: CHANGELOG-core.{s} leads through a link to a file outside the repository\noriginal\n",
+            .{extension},
+        );
+        defer testing.allocator.free(expected);
+        try temp.expectShell(expected, script);
+    };
+}
+
+test "generate --package fails and lists the packages when no commit belongs to the package" {
+    const cases = [_]struct { options: []const u8, expected: []const u8 }{
+        .{
+            .options = "--package croe",
+            .expected = "Error: No commit in the range belongs to package croe, so nothing was written. Packages found: cli, core.\n",
+        },
+        .{
+            .options = "--full --package croe --format json",
+            .expected = "Error: No commit in any version belongs to package croe, so nothing was written. Packages found: cli, core.\n",
+        },
+        .{
+            .options = "--package core --version-tag v9 --from v2.0.0 --to v2.0.0",
+            .expected = "Error: No commit in the range belongs to package core, so nothing was written. No commit names a package.\n",
+        },
+    };
+    for (cases) |case| {
+        var temp = try initPackageRepo();
+        defer temp.deinit();
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" generate --quiet {s} 2>&1; echo $?; ls", .{case.options});
+        defer testing.allocator.free(script);
+        const expected = try std.fmt.allocPrint(testing.allocator, "{s}1\nchronicle.toml\n", .{case.expected});
+        defer testing.allocator.free(expected);
+        try temp.expectShell(expected, script);
+    }
+}
+
+test "the list of packages found is safe to print, and short" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    // An escape, a C1 control character, and a mark that turns text around.
+    try temp.commit("feat(a\x1b[2Jb): a");
+    try temp.commit("feat(b\u{9b}2Jb): a");
+    try temp.commit("feat(c\u{202e}d): a");
+    try temp.commit("feat(é" ++ "é" ** 70 ++ "): a");
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    try temp.expectShell("Packages found: a?[2jb, b?2jb, c?d, " ++ "é" ** 60 ++ "....\n",
+        \\"$CHRONICLE" generate --quiet --package x 2>&1 | grep -o 'Packages found.*'
+    );
+
+    for (0..18) |i| {
+        var buf: [32]u8 = undefined;
+        try temp.commit(try std.fmt.bufPrint(&buf, "feat(p{d:0>2}): a", .{i}));
+    }
+    try temp.run(&.{ "update-ref", "refs/tags/v2.0.0", "HEAD" });
+    try temp.expectShell("p16 and 2 more.\n",
+        \\"$CHRONICLE" generate --full --quiet --package x 2>&1 | grep -o 'p16.*'
+    );
+}
+
+test "the package options are refused where they do not work" {
+    const missing = "Error: --package needs a package name, such as --package core.\n";
+    const only_generate = "Error: --package works only with the generate command.\n";
+    const with_full = "Error: --package with --full does not work with --group or --highlights yet.\n";
+    const all_packages = "Error: --all-packages is not available yet. Use --package <NAME>, once for each package.\n";
+    const cases = [_]struct { options: []const u8, expected: []const u8 }{
+        .{ .options = "generate --package", .expected = missing },
+        .{ .options = "generate --package ''", .expected = missing },
+        .{ .options = "generate --package ' '", .expected = missing },
+        .{ .options = "generate --package --dry-run", .expected = missing },
+        .{ .options = "generate --package -o x", .expected = missing },
+        .{ .options = "preview --package core", .expected = only_generate },
+        .{ .options = "lint --package core", .expected = only_generate },
+        .{ .options = "init --package core", .expected = only_generate },
+        .{ .options = "generate --package core --full --group", .expected = with_full },
+        .{ .options = "generate --highlights --full --package core", .expected = with_full },
+        .{ .options = "generate --all-packages", .expected = all_packages },
+        .{ .options = "generate --all-packages --dry-run --full", .expected = all_packages },
+        .{ .options = "generate --all-packages --package core", .expected = all_packages },
+        .{ .options = "preview --all-packages", .expected = all_packages },
+        .{ .options = "init --all-packages", .expected = all_packages },
+    };
+    var temp = try initLinkRepo();
+    defer temp.deinit();
+    for (cases) |case| {
+        const script = try std.fmt.allocPrint(testing.allocator, "\"$CHRONICLE\" {s} 2>&1; echo $?; ls", .{case.options});
+        defer testing.allocator.free(script);
+        const expected = try std.fmt.allocPrint(testing.allocator, "{s}1\n", .{case.expected});
+        defer testing.allocator.free(expected);
+        try temp.expectShell(expected, script);
+    }
+}
+
+test "generate without --package lists every package's commits, and names no package" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    try temp.expectShell(
+        \\# Changelog
+        \\
+        \\All notable changes to this project will be documented in this file.
+        \\
+        \\## [v2.0.0]
+        \\
+        \\### Added
+        \\
+        \\- **cli**: nine
+        \\- seven
+        \\- **Core**: five
+        \\- **core**: three
+        \\
+        \\### Fixed
+        \\
+        \\- **core,cli**: six
+        \\- **core/utils**: four
+        \\  "package": null,
+        \\  "stats": {
+        \\    "included": 6,
+        \\    "excluded": 1,
+        \\    "excluded_breakdown": {
+        \\      "chore": 1
+        \\    }
+        \\  }
+        \\}
+        \\
+    , "\"$CHRONICLE\" generate --quiet; " ++ no_dates ++ " CHANGELOG.md\n" ++
+        \\"$CHRONICLE" generate --quiet --dry-run --format json | sed -n '/^  "package"/p; /^  "stats"/,$p'
+    );
+}
+
+test "generate --package says so in every format when another rule leaves out all the package's commits" {
+    var temp = try initPackageRepo();
+    defer temp.deinit();
+    for ([_][]const u8{ "chore(core): ten", "chore(cli): eleven" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v3.0.0", "HEAD" });
+    const note = "_No significant changes in this release._\n";
+    try temp.expectShell("## [v3.0.0]\n\n" ++ note ++ "github:\n" ++ note ++ "\"included\": 0,\nall packages:\n",
+        \\generate() { "$CHRONICLE" generate --quiet --dry-run "$@" || echo "exit $?"; }
+    ++ "\ngenerate --package core | " ++ no_dates ++ "\n" ++
+        \\echo github:; generate --package core --format github
+        \\generate --package core --format json | grep -o '"included": 0,'
+        \\echo 'all packages:'; generate --format github
+    );
+}

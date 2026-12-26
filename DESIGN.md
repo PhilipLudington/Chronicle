@@ -86,6 +86,7 @@ Options:
       --to <ref>            End ref (default: HEAD)
       --dry-run             Print to stdout, don't write file
       --full                Regenerate entire changelog, in any format
+      --package <name>      Only one package's commits (generate only; see Packages)
   -c, --config <file>       Config file (default: chronicle.toml)
   -q, --quiet               Suppress info messages
   -h, --help                Show help
@@ -194,10 +195,11 @@ Why: `docs/decisions/2026-12-23-plain-words-search-the-subject-only.md`.
 `excluded_breakdown` counts the commits left out by reason, and its numbers add up to `excluded`. Each commit
 counts once, under the first reason the filter finds. It checks them in this order, and the keys are printed
 in it:
-1. `merge` — a merge commit
-2. `pattern` — one of the four words, a skip marker, or an `exclude_patterns` entry
-3. `scope` — a scope in `exclude_scopes`
-4. the commit's type, spelled as in the subject: `refactor`, `docs`, `chore`, `test`, `ci`, `build`
+1. `package` — with `--package`, a commit that is not the package's
+2. `merge` — a merge commit
+3. `pattern` — one of the four words, a skip marker, or an `exclude_patterns` entry
+4. `scope` — a scope in `exclude_scopes`
+5. the commit's type, spelled as in the subject: `refactor`, `docs`, `chore`, `test`, `ci`, `build`
 
 So `chore: tidy [skip ci]` counts under `pattern`. A reason with no commits is not printed, and the breakdown
 is `{}` when nothing was left out.
@@ -231,6 +233,32 @@ Why: `docs/decisions/2026-12-23-count-excluded-commits-by-reason.md`.
   `_No significant changes in this release._`.
 
 Why: `docs/decisions/2026-12-25-json-goes-to-its-own-file.md`.
+
+### Packages
+
+`generate --package core` makes the changelog of one package in a repository that holds several. It is a
+document of its own:
+- Markdown goes to `CHANGELOG-core.md`, titled `# Changelog: core`, and JSON to `CHANGELOG-core.json`. The GitHub
+  format goes to the screen, and `--output` names another file.
+- The JSON's `package` field holds the name. Version headings do not.
+- The name matches in any letter case, and is written in small letters.
+- A name with anything but letters, digits, `.`, `_` and `-` is refused as part of a file name, because a
+  commit's author chooses it.
+
+A commit's scope names its packages:
+- Commas separate several, and the commit belongs to each.
+- The name ends at the first `/`, so `core/utils` is `core`.
+- With `package_prefixes` under `[advanced.monorepo]`, the name starts after the prefix, and a name without a
+  prefix is no package. `enabled` and `per_package_changelogs` do nothing.
+
+Commits of other packages, and of none, are left out and counted under `package`. It is an error when no commit
+in the range is the package's, or with `--full` in any version. A commit that another rule leaves out still
+counts as the package's here. A version with only such commits says `_No significant changes in this release._`,
+in the GitHub format too.
+
+Tags are not read for package names. `--all-packages`, `--package` with another command, and `--package` with
+`--full` and `--group` or `--highlights` are refused.
+Why: `docs/decisions/2026-12-25-package-writes-its-own-changelog.md`.
 
 ### Configuration
 
@@ -292,6 +320,7 @@ chronicle/
 │   ├── parser.zig         # Conventional commit parser
 │   ├── filter.zig         # Commit filtering logic
 │   ├── changelog.zig      # Changelog data structures
+│   ├── monorepo.zig       # Which package a commit belongs to
 │   ├── format/
 │   │   ├── markdown.zig   # Markdown output
 │   │   ├── json.zig       # JSON output
@@ -348,6 +377,7 @@ const FilterStats = struct {
     excluded_by_pattern: usize,
     excluded_by_scope: usize,
     excluded_by_type: usize,
+    excluded_by_package: usize,
     type_counts: std.StringHashMap(usize),
 };
 ```

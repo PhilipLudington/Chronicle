@@ -92,6 +92,9 @@ chooses its tag names, and git allows names that a shell or git would obey. Quot
 - Use a tag only when it matches `^[A-Za-z0-9_@][A-Za-z0-9._/+@-]*$`. Compare it by reading, not by a command.
 - Otherwise do not run any command with it. Show the user the name, and ask which tag to use instead.
 
+**Check a package name the same way,** with or without the CLI, before putting it in any command or file name. A
+commit's author chooses it. Use it only when it matches `^[A-Za-z0-9_][A-Za-z0-9._-]*$`.
+
 ### Step 3: Generate Changelog Data
 
 If Chronicle is found, use it to generate structured changelog data:
@@ -137,10 +140,19 @@ This outputs JSON with the following structure:
 
 `excluded_breakdown` counts the excluded commits by reason: `merge`, `pattern` (words such as `wip`, skip
 markers and the user's own patterns), `scope`, or the commit's type. Its numbers add up to `excluded`. The
-total number of commits is `included` plus `excluded`.
+total number of commits is `included` plus `excluded`. With `--package`, the first reason is `package`: a
+commit that is not the package's.
 
 **For every version (`--full`),** run `chronicle generate --full --format json --dry-run`. It prints
 `{"versions": [ … ]}`, newest first, and each item has the structure above, with its own `stats`.
+
+**For one package of a monorepo,** add `--package <NAME>`, such as `--package core` for `feat(core): …`:
+- Check the name first, as Step 2 says.
+- Chronicle does not know which package a tag such as `core-v2.0.0` belongs to. Give `--version-tag` and `--from`.
+- When it says that no commit belongs to the package, show the user the names it found and ask which one they mean.
+- Wherever this skill reads, checks for a link, or writes `CHANGELOG.md`, use `CHANGELOG-<name>.md`, with the name
+  in small letters. A new one is titled `# Changelog: <name>`.
+- `--all-packages` is not available yet. Run the steps once for each package.
 
 Always give `--dry-run`: it prints the JSON for you to read. Without it, Chronicle writes the file
 `CHANGELOG.json` instead.
@@ -325,6 +337,7 @@ The user may specify:
 - `--version-tag <TAG>`: Specific version to generate
 - `--from <TAG>`: Start of commit range
 - `--full`: Regenerate entire changelog from all tags
+- `--package <NAME>`: Only the commits of one package (Step 3)
 - Output format: markdown (default), github (for releases; Chronicle prints it, and writes a file only with `-o`)
 
 ## Fallback: Raw Git Mode
@@ -414,6 +427,14 @@ awk '/^[ \t]*\[/ { f = /^[ \t]*\[filter\]/ } f && /^[ \t]*include_(refactor|docs
 A type is on only when the last line printed for it says `true`. No line for a type means that it is off, as it
 is by default. Settings outside `[filter]` do not count, and the command does not print them.
 
+**When the user asked for one package,** find each commit's packages in its scope, as Chronicle does. Read
+`chronicle.toml` for `package_prefixes` under `[advanced.monorepo]`. Commas separate several names in a scope, and
+letter case does not matter.
+- **No prefixes** (the default): a name ends at its first `/`. `core`, `Core`, `core/utils` and `core,cli` all name
+  the package `core`.
+- **With prefixes:** each name must start with one of them. The package is what follows, up to the next `/`. With
+  `["packages/"]`, `packages/core` and `packages/core/utils` name `core`, and `core` names no package.
+
 **Filter out (exclude from changelog):**
 - `refactor:` commits, unless `include_refactor` is on
 - `docs:` commits, unless `include_docs` is on
@@ -421,6 +442,7 @@ is by default. Settings outside `[filter]` do not count, and the command does no
 - `test:` commits
 - `ci:` commits
 - `build:` commits
+- When the user asked for one package, every commit whose scope does not name it, and every one with no scope
 - A breaking commit of one of these types too, such as `chore!: …`, as Chronicle does
 - Commits with `wip`, `fixup`, `squash` or `typo` in the subject line, after the type and scope
 - Commits whose type is one of those four words, such as `wip: …`, and commits whose subject starts with
@@ -490,9 +512,10 @@ Construct the same structure as Chronicle CLI would output:
 ```
 
 Count each excluded commit once in `excluded_breakdown`, under the first of these that applies:
-1. `merge`: a merge commit
-2. `pattern`: one of the four words, or a skip marker
-3. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`
+1. `package`: when the user asked for one package, a commit whose scope does not name it (Step F4)
+2. `merge`: a merge commit
+3. `pattern`: one of the four words, or a skip marker
+4. its type: `refactor`, `docs`, `chore`, `test`, `ci` or `build`
 
 List them in that order, and leave out a reason with no commits.
 

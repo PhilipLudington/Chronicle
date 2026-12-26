@@ -12,7 +12,7 @@ A changelog generator for projects using [Conventional Commits](https://www.conv
 - Supports breaking change detection (`!` suffix)
 - Commit grouping by scope
 - Highlights generation for notable changes
-- Monorepo support with package filtering
+- Monorepo support: a changelog for one package
 
 ## Installation
 
@@ -85,8 +85,9 @@ GENERATE OPTIONS:
 ADVANCED OPTIONS:
     --group              Group commits by scope within sections
     --highlights         Generate highlights section for notable changes
-    --package <NAME>     Filter to specific package (monorepo mode)
-    --all-packages       Generate changelogs for all packages
+    --package <NAME>     Only the commits of one package, such as core for feat(core): ...
+                         (generate only; default output: CHANGELOG-<NAME>.md or .json)
+    --all-packages       Not available yet: use --package, once for each package
     --fetch-prs          Fetch PR descriptions from GitHub (requires gh CLI)
 ```
 
@@ -104,6 +105,9 @@ code 0.
 | `markdown` | `CHANGELOG.md` | The new version is added above the older ones; `--full` replaces the file | Every version |
 | `json` | `CHANGELOG.json` | Replaced | One object with a `versions` list |
 | `github` | The screen | With `--output`, replaced | Every version, each under a heading |
+
+With `--package core`, the files are `CHANGELOG-core.md` and `CHANGELOG-core.json` instead
+([Monorepo Support](#monorepo-support)).
 
 `--dry-run` prints any format to the screen and writes nothing. No setting in `chronicle.toml` changes
 where the output goes.
@@ -169,7 +173,8 @@ chronicle generate --dry-run --format json
 `excluded_breakdown` says why commits were left out. A commit left out for its type counts under that type,
 such as `chore`; the others count under `merge`, `pattern` (words such as `wip`, skip markers and
 `exclude_patterns`) or `scope`. Each commit counts once, under the first that applies: merge, pattern,
-scope, type. A reason with no commits is not printed.
+scope, type. A reason with no commits is not printed. With `--package`, every commit that is not the
+package's counts under `package`, which comes before the others.
 
 With `--full`, the output is one object that lists every version, newest first. Each item has the shape
 above, with its own `stats` and the date of its tag's commit:
@@ -330,13 +335,42 @@ chronicle generate --highlights
 
 ### Monorepo Support
 
-Filter commits to a specific package:
+Generate the changelog of one package in a repository that holds several:
 
 ```bash
 chronicle generate --package core
-# Or generate for all packages
-chronicle generate --all-packages
 ```
+
+This writes `CHANGELOG-core.md`, or `CHANGELOG-core.json` with `--format json`. GitHub notes go to the screen.
+`--output` names another file. A package name that holds anything but letters, digits, `.`, `_` and `-` needs it.
+
+**Which commits are the package's.** The scope tells. These all belong to `core`, and the last one to `cli` too:
+`feat(core): …`, `feat(Core): …`, `feat(core/utils): …`, `feat(core,cli): …`. A commit with no scope belongs to
+no package, so it is left out. When no commit in the range belongs to the package, Chronicle writes nothing,
+lists the package names it found, and exits with code 1. When the package's only commits are ones Chronicle
+leaves out, such as `chore(core): …`, the entry says `_No significant changes in this release._`.
+
+When scopes hold a path, name its start in `chronicle.toml`. Then `feat(packages/core): …` belongs to `core`,
+and a scope without one of the prefixes belongs to no package:
+
+```toml
+[advanced.monorepo]
+package_prefixes = ["packages/", "@org/"]
+```
+
+The other two settings of that section, `enabled` and `per_package_changelogs`, do nothing yet.
+
+**Versions.** Chronicle does not know which package a tag such as `core-v2.0.0` belongs to. Name the versions:
+
+```bash
+chronicle generate --package core --version-tag core-v2.0.0 --from core-v1.0.0
+```
+
+`--full` goes through every tag, those of other packages included. A version with nothing of the package to list
+says `_No significant changes in this release._`.
+
+`--package` works only with `generate`, and not yet with `--full` together with `--group` or `--highlights`.
+`--all-packages` is not available yet. Run `--package` once for each package instead.
 
 ## Claude Code Integration
 

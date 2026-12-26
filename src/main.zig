@@ -13,6 +13,7 @@ const github = @import("format/github.zig");
 const highlights_mod = @import("highlights.zig");
 const github_api = @import("github_api.zig");
 const output_path_mod = @import("output_path.zig");
+const monorepo = @import("monorepo.zig");
 
 const log = std.log.scoped(.chronicle);
 
@@ -22,6 +23,9 @@ pub const std_options: std.Options = .{
 
 /// Stands in a version's heading when its date is not known.
 const unknown_date = "YYYY-MM-DD";
+
+/// The top of a new changelog file.
+const project_header = "# Changelog\n\nAll notable changes to this project will be documented in this file.\n\n";
 
 const Command = enum {
     generate,
@@ -96,7 +100,14 @@ fn run(process_args: anytype) void {
     };
     defer arg_iter.deinit();
 
-    const args = parseArgs(&arg_iter);
+    var args = parseArgs(&arg_iter);
+
+    var package_arena = std.heap.ArenaAllocator.init(allocator);
+    defer package_arena.deinit();
+    applyPackageArgs(package_arena.allocator(), &args) catch |err| {
+        handleError(err, args);
+        std.process.exit(1);
+    };
 
     runCommand(allocator, args) catch |err| {
         handleError(err, args);
@@ -130,6 +141,27 @@ fn runCommand(allocator: std.mem.Allocator, args: Args) !void {
     }
 }
 
+/// Checks the package options, and gives a package's changelog a file of its own.
+/// The strings it puts in `args` belong to `arena`.
+fn applyPackageArgs(arena: std.mem.Allocator, args: *Args) !void {
+    if (args.command == .help or args.command == .version) return;
+    if (args.all_packages) return error.AllPackagesUnavailable;
+
+    const given = std.mem.trim(u8, args.package orelse return, " \t");
+    if (args.command != .generate) return error.PackageOutsideGenerate;
+    if (given.len == 0 or given[0] == '-') return error.PackageNameMissing;
+    if (args.full and (args.group or args.highlights)) return error.PackageWithFullExtras;
+
+    // One spelling: on some disks CHANGELOG-Core.md and CHANGELOG-core.md are one file.
+    const name = try std.ascii.allocLowerString(arena, given);
+    args.package = name;
+
+    const project_path = args.outputPath() orelse return;
+    if (args.output_path != null) return;
+    if (!monorepo.isPlainFileName(name)) return error.PackageNameNotAFileName;
+    args.output_path = try std.fmt.allocPrint(arena, "CHANGELOG-{s}{s}", .{ name, std.fs.path.extension(project_path) });
+}
+
 fn handleError(err: anyerror, args: Args) void {
     const stderr = compat.File.stderr();
     var buf: [512]u8 = undefined;
@@ -150,6 +182,12 @@ fn handleError(err: anyerror, args: Args) void {
         error.OutputOutsideRepository => std.fmt.bufPrint(&buf, "Error: {s} leads through a link to a file outside the repository, so nothing was written." ++
             " Remove the link, or give the file's real path with --output.", .{args.outputPath() orelse "The output path"}) catch
             "Error: The output path leads through a link to a file outside the repository, so nothing was written.",
+        error.AllPackagesUnavailable => "Error: --all-packages is not available yet. Use --package <NAME>, once for each package.",
+        error.PackageOutsideGenerate => "Error: --package works only with the generate command.",
+        error.PackageNameMissing => "Error: --package needs a package name, such as --package core.",
+        error.PackageWithFullExtras => "Error: --package with --full does not work with --group or --highlights yet.",
+        error.PackageNameNotAFileName => "Error: The package name cannot be part of a file name, so nothing was written. Name the file with --output.",
+        error.PackageNotFound => return, // `failPackageNotFound` has said it, with the names of the others
         error.OutOfMemory => "Error: Out of memory.",
         error.ParseError => "Error: Failed to parse git output.",
         else => std.fmt.bufPrint(&buf, "Error: {s}", .{@errorName(err)}) catch "Error: Unknown error occurred.",
@@ -215,7 +253,7 @@ fn parseArgs(arg_iter: anytype) Args {
         } else if (std.mem.eql(u8, arg, "--highlights")) {
             args.highlights = true;
         } else if (std.mem.eql(u8, arg, "--package")) {
-            args.package = arg_iter.next();
+            args.package = arg_iter.next() orelse "";
         } else if (std.mem.eql(u8, arg, "--all-packages")) {
             args.all_packages = true;
         } else if (std.mem.eql(u8, arg, "--fetch-prs")) {
@@ -311,13 +349,21 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     }
 
     // Filter commits using configuration
-    const filter_config = cfg.toFilterConfig();
-    const commit_filter = filter.Filter.init(filter_config);
+    const commit_filter = makeFilter(allocator, args, &cfg);
     var stats = filter.FilterStats{};
     defer stats.deinit(allocator);
 
     const filtered_commits = try commit_filter.filterCommitsWithStats(allocator, parsed_commits, &stats);
     defer allocator.free(filtered_commits);
+
+    if (commit_filter.package) |package| {
+        if (stats.excluded_by_package == stats.total) {
+            var found = monorepo.PackageNames{};
+            defer found.deinit(allocator);
+            try found.addCommits(&package.manager, parsed_commits);
+            return failPackageNotFound(allocator, package.name, "the range", &found);
+        }
+    }
 
     if (!args.quiet) {
         var buf: [128]u8 = undefined;
@@ -341,6 +387,7 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     // Create changelog entry
     var entry = try changelog.ChangelogEntry.init(allocator, version, date);
     defer entry.deinit();
+    if (args.package) |package| try entry.setPackageFilter(package);
 
     for (filtered_commits) |commit| {
         try entry.addCommit(commit);
@@ -410,7 +457,11 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
     };
     // Only a Markdown changelog keeps its older versions; two JSON documents in one file are no JSON.
     switch (args.format) {
-        .markdown => try writeChangelog(allocator, output_path, output),
+        .markdown => if (args.package) |package| {
+            const header = try packageHeader(allocator, package);
+            defer allocator.free(header);
+            try addToChangelog(allocator, output_path, header, output);
+        } else try writeChangelog(allocator, output_path, output),
         .json, .github => try replaceFile(output_path, output),
     }
     if (!args.quiet) {
@@ -418,6 +469,33 @@ fn runGenerate(allocator: std.mem.Allocator, args: Args) !void {
         const msg = std.fmt.bufPrint(&buf, "Wrote changelog to {s}\n", .{output_path}) catch "";
         try stderr.writeAll(msg);
     }
+}
+
+/// The filter the settings ask for, for the package of `--package` alone when there is one.
+fn makeFilter(allocator: std.mem.Allocator, args: Args, cfg: *const config.Config) filter.Filter {
+    var commit_filter = filter.Filter.init(cfg.toFilterConfig());
+    if (args.package) |name| commit_filter.package = .{
+        .manager = monorepo.MonorepoManager.init(allocator, cfg.toMonorepoConfig()),
+        .name = name,
+    };
+    return commit_filter;
+}
+
+/// Says that no commit belongs to the package, and which packages `found` holds. Always returns an error.
+fn failPackageNotFound(allocator: std.mem.Allocator, name: []const u8, where: []const u8, found: *monorepo.PackageNames) !void {
+    const message = try monorepo.notFoundMessage(allocator, name, where, found);
+    defer allocator.free(message);
+    try compat.File.stderr().writeAll(message);
+    return error.PackageNotFound;
+}
+
+/// The top of a new changelog file for one package. Caller owns the returned string.
+fn packageHeader(allocator: std.mem.Allocator, package: []const u8) ![]u8 {
+    return std.fmt.allocPrint(
+        allocator,
+        "# Changelog: {s}\n\nAll notable changes to this package will be documented in this file.\n\n",
+        .{package},
+    );
 }
 
 /// Formats one version in the format the user asked for. `from_ref` is the version before it.
@@ -437,6 +515,7 @@ fn formatEntry(
             .previous_version = from_ref,
             .repo_url = cfg.repository.url,
             .show_version = args.full,
+            .note_no_changes = args.full or args.package != null,
         }),
     };
 }
@@ -492,16 +571,22 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
     defer full_output.deinit(allocator);
 
     // Add header
-    try full_output.appendSlice(allocator, switch (args.format) {
-        .markdown => "# Changelog\n\nAll notable changes to this project will be documented in this file.\n\n",
-        .json => "{\n  \"versions\": [",
-        .github => "",
-    });
+    switch (args.format) {
+        .markdown => if (args.package) |package| {
+            const header = try packageHeader(allocator, package);
+            defer allocator.free(header);
+            try full_output.appendSlice(allocator, header);
+        } else try full_output.appendSlice(allocator, project_header),
+        .json => try full_output.appendSlice(allocator, "{\n  \"versions\": ["),
+        .github => {},
+    }
 
     // Process tags from newest to oldest (they're already sorted newest first)
-    const filter_config = cfg.toFilterConfig();
-    const commit_filter = filter.Filter.init(filter_config);
+    const commit_filter = makeFilter(allocator, args, &cfg);
     var is_first = true; // a tag can be skipped, so its place in the list does not tell
+    var package_names = monorepo.PackageNames{};
+    defer package_names.deinit(allocator);
+    var has_package_commit = false;
 
     for (all_tags, 0..) |tag, i| {
         // Determine the previous tag (older version)
@@ -551,6 +636,11 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
         const filtered_commits = try commit_filter.filterCommitsWithStats(allocator, parsed_commits, &stats);
         defer allocator.free(filtered_commits);
 
+        if (commit_filter.package) |package| {
+            try package_names.addCommits(&package.manager, parsed_commits);
+            if (stats.excluded_by_package < stats.total) has_package_commit = true;
+        }
+
         // The tag's commit holds the date, so it lives until the entry has copied it.
         var tag_commit: ?git.RawCommit = git_repo.showCommit(tag) catch |err| switch (err) {
             // A tag can name a file, which has no date.
@@ -563,6 +653,7 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
         const tag_date = if (tag_commit) |commit| dateOnly(commit.date) else unknown_date;
         var entry = try changelog.ChangelogEntry.init(allocator, tag, tag_date);
         defer entry.deinit();
+        if (args.package) |package| try entry.setPackageFilter(package);
 
         for (filtered_commits) |commit| {
             try entry.addCommit(commit);
@@ -588,6 +679,9 @@ fn runFullGenerate(allocator: std.mem.Allocator, args: Args) !void {
             },
         }
         is_first = false;
+    }
+    if (args.package) |name| {
+        if (!has_package_commit) return failPackageNotFound(allocator, name, "any version", &package_names);
     }
     if (args.format == .json) try full_output.appendSlice(allocator, "\n  ]\n}\n");
 
@@ -630,13 +724,18 @@ fn replaceFile(path: []const u8, content: []const u8) !void {
 }
 
 pub fn writeChangelog(allocator: std.mem.Allocator, path: []const u8, new_content: []const u8) !void {
+    return addToChangelog(allocator, path, project_header, new_content);
+}
+
+/// Puts `new_content` above the older versions in the file, or below `header` in a new one.
+fn addToChangelog(allocator: std.mem.Allocator, path: []const u8, header: []const u8, new_content: []const u8) !void {
     // Try to read existing file
     const existing = compat.readFileAlloc(allocator, path, 10 * 1024 * 1024) catch |err| {
         if (err == error.FileNotFound) {
             // Create new file with header
             const file = try compat.createFile(path);
             defer file.close();
-            try file.writeAll("# Changelog\n\nAll notable changes to this project will be documented in this file.\n\n");
+            try file.writeAll(header);
             try file.writeAll(new_content);
             return;
         }
@@ -965,8 +1064,9 @@ fn printHelp() void {
         \\ADVANCED OPTIONS:
         \\    --group              Group commits by scope within sections
         \\    --highlights         Generate highlights section for notable changes
-        \\    --package <NAME>     Filter to specific package (monorepo mode)
-        \\    --all-packages       Generate changelogs for all packages
+        \\    --package <NAME>     Only the commits of one package, such as core for feat(core): ...
+        \\                         (generate only; default output: CHANGELOG-<NAME>.md or .json)
+        \\    --all-packages       Not available yet: use --package, once for each package
         \\    --fetch-prs          Fetch PR descriptions from GitHub (requires gh CLI)
         \\
         \\LINT OPTIONS:
