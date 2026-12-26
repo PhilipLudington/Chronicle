@@ -1093,3 +1093,39 @@ test "the file that init writes, and Chronicle's own, name every type that is le
         \\grep -h '^# By default' chronicle.toml ../../../../chronicle.toml
     );
 }
+
+test "the skill's command reads the refactor and docs settings as the program does" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{ "feat: a", "refactor: b", "docs: c" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    // For each file: what the skill reads from it, then what the program lists because of it.
+    try temp.expectShell(
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: refactor | program: refactor
+        \\skill: docs | program: docs
+        \\skill: refactor docs | program: refactor docs
+        \\
+    ,
+        \\command=$(grep 'include_(refactor|docs)' ../../../../skill/SKILL.md)
+        \\is_on() { sh -c "$command" | grep "include_$1" | tail -1 | grep -q '= *true' && printf ' %s' "$1"; }
+        \\is_listed() { "$CHRONICLE" generate --quiet --dry-run | grep -q "^- $2" && printf ' %s' "$1"; }
+        \\compare() { echo "skill:$(is_on refactor; is_on docs) | program:$(is_listed refactor b; is_listed docs c)"; }
+        \\compare
+        \\while IFS= read -r settings; do printf "$settings\n" > chronicle.toml; compare; done <<'END'
+        \\include_docs = true
+        \\[format]\ninclude_docs = true
+        \\[filter]\n# include_docs = true
+        \\[filter]\ninclude_docs = true\ninclude_docs = false
+        \\[filter]\ninclude_docs = true\n[ filter ]\ninclude_docs = false\n[filter]\ninclude_docs = false
+        \\[filter] # types\n  include_refactor = true # yes
+        \\[format]\nshow_hashes = true\n[filter]\ninclude_docs=true
+        \\[filter]\ninclude_refactor = true\ninclude_docs = true\n[format]\ninclude_docs = false
+        \\END
+    );
+}
