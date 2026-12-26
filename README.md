@@ -8,7 +8,7 @@ A changelog generator for projects using [Conventional Commits](https://www.conv
 - Outputs [Keep a Changelog](https://keepachangelog.com/) format
 - Multiple output formats: Markdown, JSON, GitHub Releases
 - Configurable via `chronicle.toml`
-- Filters noise commits (chore, test, ci, build, merge commits)
+- Filters noise commits (refactor, docs, chore, test, ci, build, merge commits)
 - Supports breaking change detection (`!` suffix)
 - Commit grouping by scope
 - Highlights generation for notable changes

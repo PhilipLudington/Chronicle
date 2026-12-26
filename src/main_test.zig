@@ -1058,3 +1058,74 @@ test "generate --format json counts a merge commit by its other reasons when mer
         \\{"included":1,"excluded":1,"excluded_breakdown":{"pattern":1}}
     , "include_merge_commits = true\\n", &.{ "Merge branch 'a'", "Merge branch 'wip'" });
 }
+
+test "refactor and docs commits are listed only when the setting for their type is on" {
+    const cases = [_]struct { settings: []const u8, expected: []const u8 }{
+        .{ .settings = "", .expected = "### Added\n- a\n" },
+        .{ .settings = "include_refactor = true\\n", .expected = "### Added\n- a\n### Changed\n- b\n" },
+        .{ .settings = "include_docs = true\\n", .expected = "### Added\n- a\n### Documentation\n- c\n" },
+        .{
+            .settings = "include_refactor = true\\ninclude_docs = true\\n",
+            .expected = "### Added\n- a\n### Changed\n- b\n### Documentation\n- c\n",
+        },
+    };
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{ "feat: a", "refactor: b", "docs: c" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    for (cases) |case| {
+        const script = try std.fmt.allocPrint(testing.allocator,
+            \\printf '[format]\nshow_hashes = false\n[filter]\n{s}' > chronicle.toml
+            \\"$CHRONICLE" generate --quiet --dry-run | grep -e '^###' -e '^- '
+        , .{case.settings});
+        defer testing.allocator.free(script);
+        try temp.expectShell(case.expected, script);
+    }
+}
+
+test "the file that init writes, and Chronicle's own, name every type that is left out by default" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    const comment = "# By default, refactor, docs, chore, test, ci, and build commits are excluded\n";
+    // The tests run in the project's folder, and a test's repository is four folders below it.
+    try temp.expectShell(comment ++ comment,
+        \\"$CHRONICLE" init > /dev/null
+        \\grep -h '^# By default' chronicle.toml ../../../../chronicle.toml
+    );
+}
+
+test "the skill's command reads the refactor and docs settings as the program does" {
+    var temp = try TempRepo.init();
+    defer temp.deinit();
+    for ([_][]const u8{ "feat: a", "refactor: b", "docs: c" }) |message| try temp.commit(message);
+    try temp.run(&.{ "update-ref", "refs/tags/v1.0.0", "HEAD" });
+    // For each file: what the skill reads from it, then what the program lists because of it.
+    try temp.expectShell(
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: | program:
+        \\skill: refactor | program: refactor
+        \\skill: docs | program: docs
+        \\skill: refactor docs | program: refactor docs
+        \\
+    ,
+        \\command=$(grep 'include_(refactor|docs)' ../../../../skill/SKILL.md)
+        \\is_on() { sh -c "$command" | grep "include_$1" | tail -1 | grep -q '= *true' && printf ' %s' "$1"; }
+        \\is_listed() { "$CHRONICLE" generate --quiet --dry-run | grep -q "^- $2" && printf ' %s' "$1"; }
+        \\compare() { echo "skill:$(is_on refactor; is_on docs) | program:$(is_listed refactor b; is_listed docs c)"; }
+        \\compare
+        \\while IFS= read -r settings; do printf "$settings\n" > chronicle.toml; compare; done <<'END'
+        \\include_docs = true
+        \\[format]\ninclude_docs = true
+        \\[filter]\n# include_docs = true
+        \\[filter]\ninclude_docs = true\ninclude_docs = false
+        \\[filter]\ninclude_docs = true\n[ filter ]\ninclude_docs = false\n[filter]\ninclude_docs = false
+        \\[filter] # types\n  include_refactor = true # yes
+        \\[format]\nshow_hashes = true\n[filter]\ninclude_docs=true
+        \\[filter]\ninclude_refactor = true\ninclude_docs = true\n[format]\ninclude_docs = false
+        \\END
+    );
+}

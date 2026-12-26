@@ -54,14 +54,6 @@ pub const CommitType = enum {
         });
         return map.get(str) orelse .unknown;
     }
-
-    /// Returns true if this commit type is typically excluded from changelogs.
-    pub fn isExcludedByDefault(self: CommitType) bool {
-        return switch (self) {
-            .chore, .@"test", .ci, .build => true,
-            else => false,
-        };
-    }
 };
 
 /// Represents a parsed commit from the git history.
@@ -585,15 +577,6 @@ test "CommitType.fromString parses valid types" {
     try std.testing.expectEqual(CommitType.fix, CommitType.fromString("fix"));
     try std.testing.expectEqual(CommitType.@"test", CommitType.fromString("test"));
     try std.testing.expectEqual(CommitType.unknown, CommitType.fromString("invalid"));
-}
-
-test "CommitType.isExcludedByDefault returns correct values" {
-    try std.testing.expect(CommitType.chore.isExcludedByDefault());
-    try std.testing.expect(CommitType.@"test".isExcludedByDefault());
-    try std.testing.expect(CommitType.ci.isExcludedByDefault());
-    try std.testing.expect(CommitType.build.isExcludedByDefault());
-    try std.testing.expect(!CommitType.feat.isExcludedByDefault());
-    try std.testing.expect(!CommitType.fix.isExcludedByDefault());
 }
 
 test "ChangelogEntry lifecycle" {

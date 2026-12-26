@@ -646,7 +646,7 @@ fn runInit() !void {
         \\
         \\[filter]
         \\# Include/exclude commit types
-        \\# By default, chore, test, ci, and build commits are excluded
+        \\# By default, refactor, docs, chore, test, ci, and build commits are excluded
         \\include_refactor = false
         \\include_docs = false
         \\include_chore = false

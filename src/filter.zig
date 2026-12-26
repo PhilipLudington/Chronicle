@@ -37,7 +37,7 @@ pub const FilterConfig = struct {
 
 /// Reason why a commit was excluded.
 pub const ExclusionReason = enum {
-    /// Commit type excluded by default (chore, test, ci, build).
+    /// Commit type left out by its setting (by default refactor, docs, chore, test, ci, build).
     excluded_type,
     /// Scope is in the exclusion list.
     excluded_scope,
