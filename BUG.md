@@ -981,3 +981,53 @@ yet. README.md and the `--help` text say the same.
 answers to the questions above
 
 **Found by:** the plan review of Bug CH-9EBH, 2026-12-25; Philip chose to build it later.
+
+---
+
+## [ ] Bug CH-JPCH: `--group` and `--highlights` together leave out highlights
+
+**Status:** Open
+
+**Deferred:** after the next release — both are extras, off by default, and every commit is still listed
+
+**System:** highlights — `src/highlights.zig` `generateHighlights`, `src/changelog.zig` `groupByScope`
+
+**Description:** `runGenerate` groups the commits first, which moves them out of the list the highlights are made
+from. A breaking change that ends up in a group gets no highlight.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core)!: big` and `feat(core): small`, and tag the last commit.
+2. Run `chronicle generate --dry-run --highlights`, then the same with `--group`.
+
+**Expected:** Both print a "Highlights" section with `big`.
+
+**Actual:** Only the first does (checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-9EBH, 2026-12-25, by running the steps above.
+
+---
+
+## [ ] Bug CH-WTZR: A highlight in Markdown says **BREAKING** twice
+
+**Status:** Open
+
+**Deferred:** after the next release — highlights are off by default, and only a word is repeated
+
+**System:** highlights — `src/highlights.zig` `generateSummary`, `src/format/markdown.zig` `appendHighlights`
+
+**Description:** `generateSummary` puts the label in front of the text, and `appendHighlights` puts it there again.
+The code does the same for security fixes, deprecations and performance.
+
+**Steps to reproduce:**
+1. In a scratch repository, commit `feat(core)!: big` and tag it.
+2. Run `chronicle generate --dry-run --highlights`.
+
+**Expected:** `- **BREAKING** core: big`
+
+**Actual:** `- **BREAKING** **BREAKING** core: big` (checked 2026-12-25).
+
+**Verified by:** the steps to reproduce above — answer key: **Expected**
+
+**Found by:** the Builder on Bug CH-9EBH, 2026-12-25, by running the steps above.
